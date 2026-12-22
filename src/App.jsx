@@ -27,6 +27,7 @@ export default function App() {
   const [password,setPassword] = useState('');
   const [authMode,setAuthMode] = useState('login');
   const [authMessage,setAuthMessage] = useState('');
+  const [authBusy,setAuthBusy] = useState(false);
   const [songs,setSongs] = useState([]);
   const [query,setQuery] = useState('');
   const [selected,setSelected] = useState(null);
@@ -54,12 +55,27 @@ export default function App() {
     setLoading(false);
   }
   async function authenticate(e) {
-    e.preventDefault(); setAuthMessage('');
-    const fn = authMode === 'login' ? supabase.auth.signInWithPassword : supabase.auth.signUp;
-    const {error,data} = await fn({email,password});
-    if (error) setAuthMessage(error.message);
-    else if (authMode === 'signup' && !data.session) setAuthMessage('Проверь почту и подтверди регистрацию.');
-    else setAuthMessage('Готово!');
+    e.preventDefault();
+    if (!supabase || authBusy) return;
+    setAuthBusy(true);
+    setAuthMessage('');
+    try {
+      const result = authMode === 'login'
+        ? await supabase.auth.signInWithPassword({ email: email.trim(), password })
+        : await supabase.auth.signUp({ email: email.trim(), password });
+      const { error, data } = result;
+      if (error) {
+        setAuthMessage('Не удалось выполнить действие: ' + error.message);
+      } else if (authMode === 'signup' && !data.session) {
+        setAuthMessage('Аккаунт создан. Проверь почту и подтверди адрес, затем войди.');
+      } else {
+        setAuthMessage(authMode === 'signup' ? 'Аккаунт создан, ты вошёл на сайт.' : 'Вход выполнен.');
+      }
+    } catch (error) {
+      setAuthMessage('Ошибка авторизации: ' + (error?.message || 'неизвестная ошибка'));
+    } finally {
+      setAuthBusy(false);
+    }
   }
   async function openSong(song) {
     setSelected(song); setTranspose(0); setEditing(false); setAudio([]);
@@ -118,7 +134,7 @@ export default function App() {
         <button className="new-song" onClick={startNew} disabled={!session}><Plus size={17}/> Добавить песню</button>
         {!session && <p className="muted small">Войди, чтобы добавлять и редактировать песни.</p>}
         <div className="song-list">{loading ? <p className="muted">Загружаем библиотеку…</p> : filtered.length ? filtered.map(song=><button key={song.id} className={'song-row '+(selected?.id===song.id?'active':'')} onClick={()=>openSong(song)}><span className="song-icon"><Music2 size={16}/></span><span className="song-meta"><b>{song.title}</b><small>{song.artist || 'Исполнитель не указан'}</small></span></button>) : <div className="empty-list">Пока пусто. Добавь первую песню.</div>}</div>
-        {!session && <section className="auth-card" id="auth"><div className="auth-title"><KeyRound size={17}/> Аккаунт</div><form onSubmit={authenticate}><input type="email" placeholder="Электронная почта" value={email} onChange={e=>setEmail(e.target.value)} required/><input type="password" placeholder="Пароль (от 6 символов)" value={password} onChange={e=>setPassword(e.target.value)} minLength="6" required/><button className="primary full" type="submit">{authMode==='login'?'Войти':'Создать аккаунт'}</button></form><button className="text-button" onClick={()=>{setAuthMode(authMode==='login'?'signup':'login');setAuthMessage('')}}>{authMode==='login'?'Нет аккаунта? Зарегистрироваться':'Уже есть аккаунт? Войти'}</button>{authMessage&&<p className="auth-message">{authMessage}</p>}</section>}
+        {!session && <section className="auth-card" id="auth"><div className="auth-title"><KeyRound size={17}/> Аккаунт</div><form onSubmit={authenticate}><input type="email" placeholder="Электронная почта" value={email} onChange={e=>setEmail(e.target.value)} required/><input type="password" placeholder="Пароль (от 6 символов)" value={password} onChange={e=>setPassword(e.target.value)} minLength="6" required/><button className="primary full" type="submit" disabled={authBusy}>{authBusy?'Подождите…':authMode==='login'?'Войти':'Создать аккаунт'}</button></form><button className="text-button" onClick={()=>{setAuthMode(authMode==='login'?'signup':'login');setAuthMessage('')}}>{authMode==='login'?'Нет аккаунта? Зарегистрироваться':'Уже есть аккаунт? Войти'}</button>{authMessage&&<p className="auth-message">{authMessage}</p>}</section>}
       </aside>
       <section className="content">
         {notice && <div className="notice">{notice}<button onClick={()=>setNotice('')}><X size={15}/></button></div>}
