@@ -6,6 +6,7 @@ import { Search, Plus, Music2, LogIn, LogOut, Upload, Pencil, Trash2, X, Save, H
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null;
+const OWNER_USER_ID = 'adda4e56-9431-4f5a-8c17-e104f7e375c2';
 const KEYS = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
 const NOTES = {'Db':'C♯','D♭':'C♯','Eb':'D♯','E♭':'D♯','Gb':'F♯','G♭':'F♯','Ab':'G♯','A♭':'G♯','Bb':'A♯','B♭':'A♯','H':'B'};
 function transposeChord(chord, steps) {
@@ -158,15 +159,15 @@ export default function App() {
     if (!audioError) setAudio(audioData || []);
     if (!commentError) {
       setComments(commentData || []);
-      const ids=[...new Set((commentData||[]).map(item=>item.user_id))];
+      const ids=[...new Set((commentData||[]).map(item=>item.user_id).filter(Boolean))];
       if (ids.length) { const {data:people}=await supabase.from('profiles').select('id,username,avatar_url').in('id',ids); if (people) setProfileMap(old=>({...old,...Object.fromEntries(people.map(person=>[person.id,person]))})); }
     }
     else setNotice('Не удалось загрузить комментарии: ' + commentError.message);
   }
-  function startNew() { setSelected(null); setDraft(emptySong); setEditing(true); setTranspose(0); }
-  function startEdit(song) { if (!session || session.user.id !== song.created_by) return; setDraft({title:song.title||'',artist:song.artist||'',original_key:song.original_key||'C',lyrics:song.lyrics||'',notes:song.notes||'',youtube_url:song.youtube_url||'',yandex_music_url:song.yandex_music_url||'',spotify_url:song.spotify_url||''}); setSelected(song); setEditing(true); }
+  function startNew() { if (session?.user?.id !== OWNER_USER_ID) return; setSelected(null); setDraft(emptySong); setEditing(true); setTranspose(0); }
+  function startEdit(song) { if (session?.user?.id !== OWNER_USER_ID || session.user.id !== song.created_by) return; setDraft({title:song.title||'',artist:song.artist||'',original_key:song.original_key||'C',lyrics:song.lyrics||'',notes:song.notes||'',youtube_url:song.youtube_url||'',yandex_music_url:song.yandex_music_url||'',spotify_url:song.spotify_url||''}); setSelected(song); setEditing(true); }
   async function saveSong(e) {
-    e.preventDefault(); if (!session || (selected?.id && selected.created_by !== session.user.id)) return;
+    e.preventDefault(); if (session?.user?.id !== OWNER_USER_ID || (selected?.id && selected.created_by !== session.user.id)) return;
     setSaving(true); setNotice('');
     const payload = {...draft, title:draft.title.trim(), artist:draft.artist.trim(), youtube_url:draft.youtube_url.trim(), yandex_music_url:draft.yandex_music_url.trim(), spotify_url:draft.spotify_url.trim(), created_by:session.user.id};
     const result = selected?.id
@@ -177,7 +178,7 @@ export default function App() {
     setSaving(false);
   }
   async function deleteSong(song) {
-    if (!session || session.user.id !== song.created_by) return;
+    if (session?.user?.id !== OWNER_USER_ID || session.user.id !== song.created_by) return;
     if (!confirm('Удалить песню «' + song.title + '»?')) return;
     const {error} = await supabase.from('songs').delete().eq('id',song.id);
     if (error) setNotice('Не удалось удалить: '+error.message);
@@ -185,10 +186,10 @@ export default function App() {
   }
   async function addComment(e) {
     e.preventDefault();
-    if (!session || !selected || !commentDraft.trim() || commentsBusy) return;
+    if (!selected || !commentDraft.trim() || commentsBusy) return;
     setCommentsBusy(true);
     const {data,error} = await supabase.from('song_comments').insert({
-      song_id: selected.id, user_id: session.user.id, body: commentDraft.trim()
+      song_id: selected.id, user_id: session?.user?.id || null, body: commentDraft.trim()
     }).select().single();
     if (error) setNotice('Не удалось отправить комментарий: ' + error.message);
     else { setComments(items => [...items, data]); setCommentDraft(''); }
@@ -201,7 +202,7 @@ export default function App() {
     else setComments(items => items.filter(item => item.id !== comment.id));
   }
   async function uploadAudio(file) {
-    if (!file || !selected || !session) return;
+    if (!file || !selected || session?.user?.id !== OWNER_USER_ID) return;
     if (file.size > 100*1024*1024) { setNotice('Файл больше лимита 100 МБ.'); return; }
     setBusy(true);
     const safeName = file.name.replace(/[^\p{L}\p{N}._-]/gu,'_');
@@ -230,15 +231,15 @@ export default function App() {
       <aside className="sidebar">
         <div className="side-heading"><span>БИБЛИОТЕКА</span><span className="count">{songs.length}</span></div>
         <label className="search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Найти песню или исполнителя"/></label>
-        <button className="new-song" onClick={startNew} disabled={!session}><Plus size={17}/> Добавить песню</button>
-        {!session && <p className="muted small">Войди, чтобы добавлять и редактировать песни.</p>}
+        {session?.user?.id === OWNER_USER_ID && <button className="new-song" onClick={startNew}><Plus size={17}/> Добавить песню</button>}
+        {session?.user?.id !== OWNER_USER_ID && <p className="muted small">Просмотр библиотеки открыт всем. Добавлять и редактировать песни может только владелец сайта.</p>}
         <div className="song-list">{loading ? <p className="muted">Загружаем библиотеку…</p> : filtered.length ? filtered.map(song=><button key={song.id} className={'song-row '+(selected?.id===song.id?'active':'')} onClick={()=>openSong(song)}><span className="song-icon"><Music2 size={16}/></span><span className="song-meta"><b>{song.title}</b><small>{song.artist || 'Исполнитель не указан'}</small></span></button>) : <div className="empty-list">Пока пусто. Добавь первую песню.</div>}</div>
         {!session && <section className="auth-card" id="auth"><div className="auth-title"><KeyRound size={17}/> Аккаунт</div><form onSubmit={authenticate}><input type="email" placeholder="Электронная почта" value={email} onChange={e=>setEmail(e.target.value)} required/><input type="password" placeholder="Пароль (от 6 символов)" value={password} onChange={e=>setPassword(e.target.value)} minLength="6" required/><button className="primary full" type="submit" disabled={authBusy}>{authBusy?'Подождите…':authMode==='login'?'Войти':'Создать аккаунт'}</button></form><button className="text-button" onClick={()=>{setAuthMode(authMode==='login'?'signup':'login');setAuthMessage('')}}>{authMode==='login'?'Нет аккаунта? Зарегистрироваться':'Уже есть аккаунт? Войти'}</button>{authMessage&&<p className="auth-message">{authMessage}</p>}</section>}
       </aside>
       <section className="content">
         {notice && <div className="notice">{notice}<button onClick={()=>setNotice('')}><X size={15}/></button></div>}
         {editing ? <section className="editor"><div className="eyebrow">{selected?.id?'РЕДАКТИРОВАНИЕ':'НОВАЯ ПЕСНЯ'}</div><h1>{selected?.id?'Изменить песню':'Добавить песню'}</h1><form onSubmit={saveSong} className="song-form"><label>Название<input value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})} required placeholder="Например, Бесполезно"/></label><label>Исполнитель<input value={draft.artist} onChange={e=>setDraft({...draft,artist:e.target.value})} placeholder="Кто исполняет"/></label><label>Исходная тональность<select value={draft.original_key} onChange={e=>setDraft({...draft,original_key:e.target.value})}>{KEYS.map(k=><option key={k}>{k}</option>)}</select></label><label>Текст и аккорды<textarea value={draft.lyrics} onChange={e=>setDraft({...draft,lyrics:e.target.value})} rows="14" placeholder={'[Am]Текст песни...\n[F]Аккорды указывай в квадратных скобках.'}/></label><label>Заметки<textarea value={draft.notes} onChange={e=>setDraft({...draft,notes:e.target.value})} rows="3" placeholder="Каподастр, бой, комментарии…"/></label><div className="links-editor"><div className="eyebrow">ССЫЛКИ НА ПЛАТФОРМЫ</div><label>YouTube — ссылка на видео<input type="url" value={draft.youtube_url} onChange={e=>setDraft({...draft,youtube_url:e.target.value})} placeholder="https://youtube.com/watch?v=…" /></label><label>Яндекс Музыка — ссылка на трек<input type="url" value={draft.yandex_music_url} onChange={e=>setDraft({...draft,yandex_music_url:e.target.value})} placeholder="https://music.yandex.ru/album/…/track/…" /></label><label>Spotify — ссылка на трек<input type="url" value={draft.spotify_url} onChange={e=>setDraft({...draft,spotify_url:e.target.value})} placeholder="https://open.spotify.com/track/…" /></label></div><div className="form-actions"><button type="button" className="secondary" onClick={()=>setEditing(false)}>Отмена</button><button className="primary" disabled={saving}><Save size={16}/>{saving?'Сохраняем…':'Сохранить песню'}</button></div></form></section>
-        : selected ? <article className="song-view"><div className="eyebrow">ПЕСНЯ В БИБЛИОТЕКЕ</div><div className="song-title-line"><div><h1>{selected.title}</h1><p className="artist">{selected.artist || 'Исполнитель не указан'}</p></div>{session?.user?.id===selected.created_by&&<div className="song-tools"><button className="icon-btn" title="Редактировать" onClick={()=>startEdit(selected)}><Pencil size={17}/></button><button className="icon-btn danger" title="Удалить" onClick={()=>deleteSong(selected)}><Trash2 size={17}/></button></div>}</div>
+        : selected ? <article className="song-view"><div className="eyebrow">ПЕСНЯ В БИБЛИОТЕКЕ</div><div className="song-title-line"><div><h1>{selected.title}</h1><p className="artist">{selected.artist || 'Исполнитель не указан'}</p></div>{session?.user?.id===OWNER_USER_ID&&session?.user?.id===selected.created_by&&<div className="song-tools"><button className="icon-btn" title="Редактировать" onClick={()=>startEdit(selected)}><Pencil size={17}/></button><button className="icon-btn danger" title="Удалить" onClick={()=>deleteSong(selected)}><Trash2 size={17}/></button></div>}</div>
           <div className="controls"><div className="key-pill">ТОНАЛЬНОСТЬ <b>{KEYS[(Math.max(0,KEYS.indexOf(selected.original_key||'C'))+transpose+120)%12]}</b></div><div className="transpose"><span>Транспонировать</span><button onClick={()=>setTranspose(v=>v-1)}>−</button><b>{transpose>0?'+':''}{transpose}</b><button onClick={()=>setTranspose(v=>v+1)}>+</button><button className="reset" onClick={()=>setTranspose(0)}>Сбросить</button></div></div>
           <div className="lyrics">{selected.lyrics ? transposeText(selected.lyrics,transpose).split('\n').map((line,i)=><div className="lyric-line" key={i}>{line ? line.split(/(\[[^\]]+\])/g).map((part,j)=>part.startsWith('[')?<span className="chord" key={j}>{part.slice(1,-1)}</span>:<span key={j}>{part}</span>) : <div className="spacer-line"/>}</div>) : <p className="muted">Текст пока не добавлен.</p>}</div>
           {selected.notes&&<div className="notes"><b>Заметки</b><p>{selected.notes}</p></div>}
@@ -246,18 +247,18 @@ export default function App() {
           <section className="comments-section">
             <div className="eyebrow">ОБСУЖДЕНИЕ</div>
             <h2><MessageCircle size={19}/> Комментарии <span className="comment-count">{comments.length}</span></h2>
-            {session ? <form className="comment-form" onSubmit={addComment}>
+            <form className="comment-form" onSubmit={addComment}>
               <textarea value={commentDraft} onChange={e=>setCommentDraft(e.target.value)} rows="3" maxLength="2000" placeholder="Напиши комментарий к песне…" required/>
               <button className="primary" type="submit" disabled={commentsBusy || !commentDraft.trim()}><Send size={15}/>{commentsBusy?'Отправляем…':'Отправить'}</button>
-            </form> : <p className="muted">Войди в аккаунт, чтобы оставить комментарий.</p>}
+            </form>
             <div className="comment-list">{comments.length ? comments.map(comment=><div className="comment-card" key={comment.id}>
-              <div className="comment-meta"><button className="comment-author" onClick={()=>openUserProfile(comment.user_id)}>{profileMap[comment.user_id]?.avatar_url?<img src={profileMap[comment.user_id].avatar_url} alt=""/>:null}{(profileMap[comment.user_id]?.username||(session?.user?.id===comment.user_id?'Ты':'Участник'))}</button><time>{new Date(comment.created_at).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'})}</time>
+              <div className="comment-meta">{comment.user_id ? <button className="comment-author" onClick={()=>openUserProfile(comment.user_id)}>{profileMap[comment.user_id]?.avatar_url?<img src={profileMap[comment.user_id].avatar_url} alt=""/>:null}{(profileMap[comment.user_id]?.username||(session?.user?.id===comment.user_id?'Ты':'Участник'))}</button> : <span className="comment-author">Гость</span>}<time>{new Date(comment.created_at).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'})}</time>
                 {session?.user?.id===comment.user_id&&<button className="comment-delete" title="Удалить комментарий" onClick={()=>deleteComment(comment)}><Trash2 size={14}/></button>}
               </div><p>{comment.body}</p>
             </div>) : <p className="muted">Пока нет комментариев. Будь первым!</p>}</div>
           </section>
-          <div className="audio-section"><div className="audio-head"><div><div className="eyebrow">МАТЕРИАЛЫ</div><h2><Headphones size={19}/> Аудиозаписи</h2></div>{session&&<label className="upload-btn"><Upload size={16}/> {busy?'Загружаем…':'Загрузить аудио'}<input type="file" accept="audio/*" disabled={busy} onChange={e=>uploadAudio(e.target.files?.[0])}/></label>}</div>{audio.length?audio.map(item=><div className="audio-row" key={item.id}><Music2 size={17}/><span>{item.title}</span><button className="text-button" onClick={()=>playUrl(item.storage_path)}>Открыть</button></div>):<p className="muted">Аудиозаписей пока нет.</p>}</div>
-        </article> : <div className="welcome"><div className="welcome-art"><Music2 size={36}/></div><div className="eyebrow">МУЗЫКА СОБИРАЕТ НАС</div><h1>Все песни —<br/><em>в одном месте.</em></h1><p>Общая библиотека текстов, аккордов и аудиозаписей. Выбери песню слева или добавь свою.</p><button className="primary" onClick={startNew} disabled={!session}><Plus size={17}/> Добавить первую песню</button><div className="welcome-foot">ТЕКСТЫ · АККОРДЫ · ЗАПИСИ</div></div>}
+          <div className="audio-section"><div className="audio-head"><div><div className="eyebrow">МАТЕРИАЛЫ</div><h2><Headphones size={19}/> Аудиозаписи</h2></div>{session?.user?.id===OWNER_USER_ID&&<label className="upload-btn"><Upload size={16}/> {busy?'Загружаем…':'Загрузить аудио'}<input type="file" accept="audio/*" disabled={busy} onChange={e=>uploadAudio(e.target.files?.[0])}/></label>}</div>{audio.length?audio.map(item=><div className="audio-row" key={item.id}><Music2 size={17}/><span>{item.title}</span><button className="text-button" onClick={()=>playUrl(item.storage_path)}>Открыть</button></div>):<p className="muted">Аудиозаписей пока нет.</p>}</div>
+        </article> : <div className="welcome"><div className="welcome-art"><Music2 size={36}/></div><div className="eyebrow">МУЗЫКА СОБИРАЕТ НАС</div><h1>Все песни —<br/><em>в одном месте.</em></h1><p>Общая библиотека текстов, аккордов и аудиозаписей. Выбери песню слева или добавь свою.</p>{session?.user?.id===OWNER_USER_ID&&<button className="primary" onClick={startNew}><Plus size={17}/> Добавить первую песню</button>}<div className="welcome-foot">ТЕКСТЫ · АККОРДЫ · ЗАПИСИ</div></div>}
       </section>
     </main>
     {(profileOpen || viewedProfile) && <div className="profile-overlay" onClick={()=>{setProfileOpen(false);setViewedProfile(null)}}><section className="profile-modal" onClick={e=>e.stopPropagation()}><button className="profile-close" onClick={()=>{setProfileOpen(false);setViewedProfile(null)}}><X size={18}/></button>{profileOpen ? <><div className="eyebrow">АККАУНТ</div><h1>Мой профиль</h1><div className="profile-avatar-wrap">{profile?.avatar_url?<img className="profile-avatar" src={profile.avatar_url} alt="Аватар"/>:<div className="profile-avatar placeholder"><UserRound size={34}/></div>}<label className="avatar-upload"><Camera size={15}/> Изменить фото<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={profileBusy} onChange={e=>uploadAvatar(e.target.files?.[0])}/></label></div><form className="profile-form" onSubmit={saveProfile}><label>Никнейм<input value={profileDraft.username} onChange={e=>setProfileDraft({...profileDraft,username:e.target.value})} minLength="2" maxLength="24" required placeholder="Твой никнейм"/></label><label>О себе<textarea value={profileDraft.bio} onChange={e=>setProfileDraft({...profileDraft,bio:e.target.value})} maxLength="500" rows="4" placeholder="Расскажи немного о себе…"/></label><label>Ссылка / сайт<input value={profileDraft.website} onChange={e=>setProfileDraft({...profileDraft,website:e.target.value})} maxLength="200" placeholder="https://…"/></label><p className="profile-private-note">Почта используется только для входа и не отображается другим пользователям.</p><button className="primary full" disabled={profileBusy}>{profileBusy?'Сохраняем…':'Сохранить профиль'}</button></form></> : viewedProfile && <><div className="eyebrow">ПРОФИЛЬ УЧАСТНИКА</div><div className="public-profile-head">{viewedProfile.avatar_url?<img className="profile-avatar" src={viewedProfile.avatar_url} alt="Аватар"/>:<div className="profile-avatar placeholder"><UserRound size={34}/></div>}<h1>{viewedProfile.username}</h1></div><p className="public-bio">{viewedProfile.bio||'Пользователь пока ничего не рассказал о себе.'}</p>{viewedProfile.website&&<a className="profile-website" href={viewedProfile.website} target="_blank" rel="noreferrer"><Globe size={15}/> {viewedProfile.website}</a>}</>}</section></div>}
