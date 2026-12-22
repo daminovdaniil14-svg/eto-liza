@@ -210,3 +210,10 @@
 .key-suggestion span{font-size:11px;color:var(--muted,#999)}
 .key-suggestion.selected{border-color:var(--accent,#e58ab5);background:rgba(229,138,181,.1)}
 @media(max-width:600px){.key-suggestion-list{grid-template-columns:1fr}}
+
+
+/* Song tempo */
+.bpm-field{display:grid;gap:8px;max-width:260px;margin:12px 0 18px}
+.bpm-field input{width:100%;box-sizing:border-box}
+.bpm-field .small{line-height:1.45}
+.bpm-pill{border-color:rgba(232,117,167,.35)}
