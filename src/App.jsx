@@ -1,0 +1,135 @@
+import { useEffect, useMemo, useState } from 'react';
+import { createClient } from '@supabase/supabase-js';
+import { Search, Plus, Music2, LogIn, LogOut, Upload, Pencil, Trash2, X, Save, Headphones, KeyRound } from 'lucide-react';
+
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null;
+const KEYS = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+const NOTES = {'Db':'C♯','D♭':'C♯','Eb':'D♯','E♭':'D♯','Gb':'F♯','G♭':'F♯','Ab':'G♯','A♭':'G♯','Bb':'A♯','B♭':'A♯','H':'B'};
+function transposeChord(chord, steps) {
+  return chord.replace(/([A-G](?:#|b|♯|♭)?)/g, (root) => {
+    const normalized = NOTES[root] || root;
+    const i = KEYS.indexOf(normalized);
+    return i < 0 ? root : KEYS[(i + steps + 120) % 12];
+  });
+}
+function transposeText(text, steps) {
+  if (!steps) return text;
+  return text.split('\n').map(line => line.replace(/\[([A-G](?:#|b|♯|♭)?(?:m|maj|min|dim|aug|sus|add)?\d*(?:\/[A-G](?:#|b|♯|♭)?)?)\]/g, (_, chord) => '[' + transposeChord(chord, steps) + ']')).join('\n');
+}
+const emptySong = { title:'', artist:'', original_key:'C', lyrics:'', notes:'' };
+
+export default function App() {
+  const [session,setSession] = useState(null);
+  const [email,setEmail] = useState('');
+  const [password,setPassword] = useState('');
+  const [authMode,setAuthMode] = useState('login');
+  const [authMessage,setAuthMessage] = useState('');
+  const [songs,setSongs] = useState([]);
+  const [query,setQuery] = useState('');
+  const [selected,setSelected] = useState(null);
+  const [transpose,setTranspose] = useState(0);
+  const [editing,setEditing] = useState(false);
+  const [draft,setDraft] = useState(emptySong);
+  const [saving,setSaving] = useState(false);
+  const [busy,setBusy] = useState(false);
+  const [audio,setAudio] = useState([]);
+  const [notice,setNotice] = useState('');
+  const [loading,setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!supabase) { setLoading(false); return; }
+    supabase.auth.getSession().then(({data}) => setSession(data.session));
+    const {data:{subscription}} = supabase.auth.onAuthStateChange((_event,next) => setSession(next));
+    return () => subscription.unsubscribe();
+  }, []);
+  useEffect(() => { if (supabase) loadSongs(); }, []);
+  async function loadSongs() {
+    setLoading(true);
+    const {data,error} = await supabase.from('songs').select('*').order('title');
+    if (error) setNotice('Не удалось загрузить песни: ' + error.message);
+    else setSongs(data || []);
+    setLoading(false);
+  }
+  async function authenticate(e) {
+    e.preventDefault(); setAuthMessage('');
+    const fn = authMode === 'login' ? supabase.auth.signInWithPassword : supabase.auth.signUp;
+    const {error,data} = await fn({email,password});
+    if (error) setAuthMessage(error.message);
+    else if (authMode === 'signup' && !data.session) setAuthMessage('Проверь почту и подтверди регистрацию.');
+    else setAuthMessage('Готово!');
+  }
+  async function openSong(song) {
+    setSelected(song); setTranspose(0); setEditing(false); setAudio([]);
+    const {data,error} = await supabase.from('song_audio').select('*').eq('song_id',song.id).order('created_at');
+    if (!error) setAudio(data || []);
+  }
+  function startNew() { setSelected(null); setDraft(emptySong); setEditing(true); setTranspose(0); }
+  function startEdit(song) { setDraft({title:song.title||'',artist:song.artist||'',original_key:song.original_key||'C',lyrics:song.lyrics||'',notes:song.notes||''}); setSelected(song); setEditing(true); }
+  async function saveSong(e) {
+    e.preventDefault(); if (!session) return;
+    setSaving(true); setNotice('');
+    const payload = {...draft, title:draft.title.trim(), artist:draft.artist.trim(), created_by:session.user.id};
+    const result = selected?.id
+      ? await supabase.from('songs').update(payload).eq('id',selected.id).select().single()
+      : await supabase.from('songs').insert(payload).select().single();
+    if (result.error) setNotice('Ошибка сохранения: ' + result.error.message);
+    else { setSelected(result.data); setEditing(false); await loadSongs(); setNotice('Песня сохранена.'); }
+    setSaving(false);
+  }
+  async function deleteSong(song) {
+    if (!confirm('Удалить песню «' + song.title + '»?')) return;
+    const {error} = await supabase.from('songs').delete().eq('id',song.id);
+    if (error) setNotice('Не удалось удалить: '+error.message);
+    else { setSelected(null); await loadSongs(); setNotice('Песня удалена.'); }
+  }
+  async function uploadAudio(file) {
+    if (!file || !selected || !session) return;
+    if (file.size > 100*1024*1024) { setNotice('Файл больше лимита 100 МБ.'); return; }
+    setBusy(true);
+    const safeName = file.name.replace(/[^\p{L}\p{N}._-]/gu,'_');
+    const path = session.user.id + '/' + selected.id + '/' + Date.now() + '-' + safeName;
+    const {error:uploadError} = await supabase.storage.from('song-audio').upload(path,file,{contentType:file.type,upsert:false});
+    if (uploadError) setNotice('Ошибка загрузки: '+uploadError.message);
+    else {
+      const {error} = await supabase.from('song_audio').insert({song_id:selected.id,title:file.name,storage_path:path,mime_type:file.type,size_bytes:file.size,uploaded_by:session.user.id});
+      if (error) setNotice('Файл загружен, но метаданные не сохранились: '+error.message);
+      else { setNotice('Аудиозапись загружена.'); await openSong(selected); }
+    }
+    setBusy(false);
+  }
+  const filtered = useMemo(() => songs.filter(s => (s.title+' '+(s.artist||'')).toLowerCase().includes(query.toLowerCase())),[songs,query]);
+  async function playUrl(path) {
+    const {data,error} = supabase.storage.from('song-audio').getPublicUrl(path);
+    if (error) setNotice(error.message); else window.open(data.publicUrl,'_blank','noopener,noreferrer');
+  }
+  if (!supabase) return <main className="setup"><div className="brand-mark">Л</div><h1>Это Лиза</h1><p>Чтобы запустить сайт, добавь переменные окружения Supabase в Vercel:</p><code>VITE_SUPABASE_URL</code><code>VITE_SUPABASE_ANON_KEY</code></main>;
+
+  return <div className="app-shell">
+    <header className="topbar"><a className="brand" href="#" onClick={()=>{setSelected(null);setEditing(false)}}><span className="brand-mark">Л</span><span>это лиза<span className="brand-dot">.</span><small>общая база песен</small></span></a>
+      <div className="top-actions">{session ? <><span className="user-email">{session.user.email}</span><button className="icon-btn" title="Выйти" onClick={()=>supabase.auth.signOut()}><LogOut size={18}/></button></> : <button className="login-short" onClick={()=>document.getElementById('auth')?.scrollIntoView({behavior:'smooth'})}><LogIn size={16}/> Войти</button>}</div>
+    </header>
+    <main className="layout">
+      <aside className="sidebar">
+        <div className="side-heading"><span>БИБЛИОТЕКА</span><span className="count">{songs.length}</span></div>
+        <label className="search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Найти песню или исполнителя"/></label>
+        <button className="new-song" onClick={startNew} disabled={!session}><Plus size={17}/> Добавить песню</button>
+        {!session && <p className="muted small">Войди, чтобы добавлять и редактировать песни.</p>}
+        <div className="song-list">{loading ? <p className="muted">Загружаем библиотеку…</p> : filtered.length ? filtered.map(song=><button key={song.id} className={'song-row '+(selected?.id===song.id?'active':'')} onClick={()=>openSong(song)}><span className="song-icon"><Music2 size={16}/></span><span className="song-meta"><b>{song.title}</b><small>{song.artist || 'Исполнитель не указан'}</small></span></button>) : <div className="empty-list">Пока пусто. Добавь первую песню.</div>}</div>
+        {!session && <section className="auth-card" id="auth"><div className="auth-title"><KeyRound size={17}/> Аккаунт</div><form onSubmit={authenticate}><input type="email" placeholder="Электронная почта" value={email} onChange={e=>setEmail(e.target.value)} required/><input type="password" placeholder="Пароль (от 6 символов)" value={password} onChange={e=>setPassword(e.target.value)} minLength="6" required/><button className="primary full" type="submit">{authMode==='login'?'Войти':'Создать аккаунт'}</button></form><button className="text-button" onClick={()=>{setAuthMode(authMode==='login'?'signup':'login');setAuthMessage('')}}>{authMode==='login'?'Нет аккаунта? Зарегистрироваться':'Уже есть аккаунт? Войти'}</button>{authMessage&&<p className="auth-message">{authMessage}</p>}</section>}
+      </aside>
+      <section className="content">
+        {notice && <div className="notice">{notice}<button onClick={()=>setNotice('')}><X size={15}/></button></div>}
+        {editing ? <section className="editor"><div className="eyebrow">{selected?.id?'РЕДАКТИРОВАНИЕ':'НОВАЯ ПЕСНЯ'}</div><h1>{selected?.id?'Изменить песню':'Добавить песню'}</h1><form onSubmit={saveSong} className="song-form"><label>Название<input value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})} required placeholder="Например, Бесполезно"/></label><label>Исполнитель<input value={draft.artist} onChange={e=>setDraft({...draft,artist:e.target.value})} placeholder="Кто исполняет"/></label><label>Исходная тональность<select value={draft.original_key} onChange={e=>setDraft({...draft,original_key:e.target.value})}>{KEYS.map(k=><option key={k}>{k}</option>)}</select></label><label>Текст и аккорды<textarea value={draft.lyrics} onChange={e=>setDraft({...draft,lyrics:e.target.value})} rows="14" placeholder={'[Am]Текст песни...\n[F]Аккорды указывай в квадратных скобках.'}/></label><label>Заметки<textarea value={draft.notes} onChange={e=>setDraft({...draft,notes:e.target.value})} rows="3" placeholder="Каподастр, бой, комментарии…"/></label><div className="form-actions"><button type="button" className="secondary" onClick={()=>setEditing(false)}>Отмена</button><button className="primary" disabled={saving}><Save size={16}/>{saving?'Сохраняем…':'Сохранить песню'}</button></div></form></section>
+        : selected ? <article className="song-view"><div className="eyebrow">ПЕСНЯ В БИБЛИОТЕКЕ</div><div className="song-title-line"><div><h1>{selected.title}</h1><p className="artist">{selected.artist || 'Исполнитель не указан'}</p></div>{session&&<div className="song-tools"><button className="icon-btn" title="Редактировать" onClick={()=>startEdit(selected)}><Pencil size={17}/></button><button className="icon-btn danger" title="Удалить" onClick={()=>deleteSong(selected)}><Trash2 size={17}/></button></div>}</div>
+          <div className="controls"><div className="key-pill">ТОНАЛЬНОСТЬ <b>{KEYS[(Math.max(0,KEYS.indexOf(selected.original_key||'C'))+transpose+120)%12]}</b></div><div className="transpose"><span>Транспонировать</span><button onClick={()=>setTranspose(v=>v-1)}>−</button><b>{transpose>0?'+':''}{transpose}</b><button onClick={()=>setTranspose(v=>v+1)}>+</button><button className="reset" onClick={()=>setTranspose(0)}>Сбросить</button></div></div>
+          <div className="lyrics">{selected.lyrics ? transposeText(selected.lyrics,transpose).split('\n').map((line,i)=><div className="lyric-line" key={i}>{line ? line.split(/(\[[^\]]+\])/g).map((part,j)=>part.startsWith('[')?<span className="chord" key={j}>{part.slice(1,-1)}</span>:<span key={j}>{part}</span>) : <div className="spacer-line"/>}</div>) : <p className="muted">Текст пока не добавлен.</p>}</div>
+          {selected.notes&&<div className="notes"><b>Заметки</b><p>{selected.notes}</p></div>}
+          <div className="audio-section"><div className="audio-head"><div><div className="eyebrow">МАТЕРИАЛЫ</div><h2><Headphones size={19}/> Аудиозаписи</h2></div>{session&&<label className="upload-btn"><Upload size={16}/> {busy?'Загружаем…':'Загрузить аудио'}<input type="file" accept="audio/*" disabled={busy} onChange={e=>uploadAudio(e.target.files?.[0])}/></label>}</div>{audio.length?audio.map(item=><div className="audio-row" key={item.id}><Music2 size={17}/><span>{item.title}</span><button className="text-button" onClick={()=>playUrl(item.storage_path)}>Открыть</button></div>):<p className="muted">Аудиозаписей пока нет.</p>}</div>
+        </article> : <div className="welcome"><div className="welcome-art"><Music2 size={36}/></div><div className="eyebrow">МУЗЫКА СОБИРАЕТ НАС</div><h1>Все песни —<br/><em>в одном месте.</em></h1><p>Общая библиотека текстов, аккордов и аудиозаписей. Выбери песню слева или добавь свою.</p><button className="primary" onClick={startNew} disabled={!session}><Plus size={17}/> Добавить первую песню</button><div className="welcome-foot">ТЕКСТЫ · АККОРДЫ · ЗАПИСИ</div></div>}
+      </section>
+    </main>
+    <footer>ЭТО ЛИЗА <span>·</span> ОБЩАЯ МУЗЫКАЛЬНАЯ БИБЛИОТЕКА</footer>
+  </div>;
+}
