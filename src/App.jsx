@@ -38,6 +38,7 @@ function getYouTubeEmbedUrl(value) {
 
 export default function App() {
   const [session,setSession] = useState(null);
+  const [authReady,setAuthReady] = useState(false);
   const [email,setEmail] = useState('');
   const [password,setPassword] = useState('');
   const [authMode,setAuthMode] = useState('login');
@@ -66,11 +67,11 @@ export default function App() {
 
   useEffect(() => {
     if (!supabase) { setLoading(false); return; }
-    supabase.auth.getSession().then(({data}) => setSession(data.session));
-    const {data:{subscription}} = supabase.auth.onAuthStateChange((_event,next) => setSession(next));
+    supabase.auth.getSession().then(({data}) => { setSession(data.session); setAuthReady(true); });
+    const {data:{subscription}} = supabase.auth.onAuthStateChange((_event,next) => { setSession(next); setAuthReady(true); });
     return () => subscription.unsubscribe();
   }, []);
-  useEffect(() => { if (supabase) loadSongs(); }, []);
+  useEffect(() => { if (session?.user?.id) loadSongs(); else { setSongs([]); setSelected(null); setAudio([]); setComments([]); setEditing(false); setLoading(false); } }, [session?.user?.id]);
   useEffect(() => { if (session?.user?.id) loadProfile(); else { setProfile(null); setProfileOpen(false); } }, [session?.user?.id]);
   async function loadProfile() {
     if (!session?.user?.id) return;
@@ -121,6 +122,7 @@ export default function App() {
     else setViewedProfile({id:userId,username:'Участник',bio:'',website:'',avatar_url:null});
   }
   async function loadSongs() {
+    if (!session?.user?.id) { setSongs([]); setLoading(false); return; }
     setLoading(true);
     const {data,error} = await supabase.from('songs').select('*').order('title');
     if (error) setNotice('Не удалось загрузить песни: ' + error.message);
@@ -186,10 +188,10 @@ export default function App() {
   }
   async function addComment(e) {
     e.preventDefault();
-    if (!selected || !commentDraft.trim() || commentsBusy) return;
+    if (!session || !selected || !commentDraft.trim() || commentsBusy) return;
     setCommentsBusy(true);
     const {data,error} = await supabase.from('song_comments').insert({
-      song_id: selected.id, user_id: session?.user?.id || null, body: commentDraft.trim()
+      song_id: selected.id, user_id: session.user.id, body: commentDraft.trim()
     }).select().single();
     if (error) setNotice('Не удалось отправить комментарий: ' + error.message);
     else { setComments(items => [...items, data]); setCommentDraft(''); }
@@ -218,8 +220,9 @@ export default function App() {
   }
   const filtered = useMemo(() => songs.filter(s => (s.title+' '+(s.artist||'')).toLowerCase().includes(query.toLowerCase())),[songs,query]);
   async function playUrl(path) {
-    const {data,error} = supabase.storage.from('song-audio').getPublicUrl(path);
-    if (error) setNotice(error.message); else window.open(data.publicUrl,'_blank','noopener,noreferrer');
+    if (!session) { setNotice('Войди, чтобы слушать аудиозаписи.'); return; }
+    const {data,error} = await supabase.storage.from('song-audio').createSignedUrl(path, 60*10);
+    if (error) setNotice(error.message); else window.open(data.signedUrl,'_blank','noopener,noreferrer');
   }
   if (!supabase) return <main className="setup"><img className="brand-mark" src="/logo.png" alt="" /><h1>Это Лиза</h1><p>Чтобы запустить сайт, добавь переменные окружения Supabase в Vercel:</p><code>VITE_SUPABASE_URL</code><code>VITE_SUPABASE_ANON_KEY</code></main>;
 
@@ -229,16 +232,16 @@ export default function App() {
     </header>
     <main className="layout">
       <aside className="sidebar">
-        <div className="side-heading"><span>БИБЛИОТЕКА</span><span className="count">{songs.length}</span></div>
-        <label className="search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Найти песню или исполнителя"/></label>
+        {session && <><div className="side-heading"><span>БИБЛИОТЕКА</span><span className="count">{songs.length}</span></div>
+        <label className="search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Найти песню или исполнителя"/></label></>}
         {session?.user?.id === OWNER_USER_ID && <button className="new-song" onClick={startNew}><Plus size={17}/> Добавить песню</button>}
-        {session?.user?.id !== OWNER_USER_ID && <p className="muted small">Просмотр библиотеки открыт всем. Добавлять и редактировать песни может только владелец сайта.</p>}
-        <div className="song-list">{loading ? <p className="muted">Загружаем библиотеку…</p> : filtered.length ? filtered.map(song=><button key={song.id} className={'song-row '+(selected?.id===song.id?'active':'')} onClick={()=>openSong(song)}><span className="song-icon"><Music2 size={16}/></span><span className="song-meta"><b>{song.title}</b><small>{song.artist || 'Исполнитель не указан'}</small></span></button>) : <div className="empty-list">Пока пусто. Добавь первую песню.</div>}</div>
+        {session?.user?.id !== OWNER_USER_ID && session && <p className="muted small">Просмотр и обсуждение доступны после входа. Добавлять и редактировать песни может только владелец сайта.</p>}
+        {session && <div className="song-list">{loading ? <p className="muted">Загружаем библиотеку…</p> : filtered.length ? filtered.map(song=><button key={song.id} className={'song-row '+(selected?.id===song.id?'active':'')} onClick={()=>openSong(song)}><span className="song-icon"><Music2 size={16}/></span><span className="song-meta"><b>{song.title}</b><small>{song.artist || 'Исполнитель не указан'}</small></span></button>) : <div className="empty-list">Пока пусто. Добавь первую песню.</div>}</div>}
         {!session && <section className="auth-card" id="auth"><div className="auth-title"><KeyRound size={17}/> Аккаунт</div><form onSubmit={authenticate}><input type="email" placeholder="Электронная почта" value={email} onChange={e=>setEmail(e.target.value)} required/><input type="password" placeholder="Пароль (от 6 символов)" value={password} onChange={e=>setPassword(e.target.value)} minLength="6" required/><button className="primary full" type="submit" disabled={authBusy}>{authBusy?'Подождите…':authMode==='login'?'Войти':'Создать аккаунт'}</button></form><button className="text-button" onClick={()=>{setAuthMode(authMode==='login'?'signup':'login');setAuthMessage('')}}>{authMode==='login'?'Нет аккаунта? Зарегистрироваться':'Уже есть аккаунт? Войти'}</button>{authMessage&&<p className="auth-message">{authMessage}</p>}</section>}
       </aside>
       <section className="content">
         {notice && <div className="notice">{notice}<button onClick={()=>setNotice('')}><X size={15}/></button></div>}
-        {editing ? <section className="editor"><div className="eyebrow">{selected?.id?'РЕДАКТИРОВАНИЕ':'НОВАЯ ПЕСНЯ'}</div><h1>{selected?.id?'Изменить песню':'Добавить песню'}</h1><form onSubmit={saveSong} className="song-form"><label>Название<input value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})} required placeholder="Например, Бесполезно"/></label><label>Исполнитель<input value={draft.artist} onChange={e=>setDraft({...draft,artist:e.target.value})} placeholder="Кто исполняет"/></label><label>Исходная тональность<select value={draft.original_key} onChange={e=>setDraft({...draft,original_key:e.target.value})}>{KEYS.map(k=><option key={k}>{k}</option>)}</select></label><label>Текст и аккорды<textarea value={draft.lyrics} onChange={e=>setDraft({...draft,lyrics:e.target.value})} rows="14" placeholder={'[Am]Текст песни...\n[F]Аккорды указывай в квадратных скобках.'}/></label><label>Заметки<textarea value={draft.notes} onChange={e=>setDraft({...draft,notes:e.target.value})} rows="3" placeholder="Каподастр, бой, комментарии…"/></label><div className="links-editor"><div className="eyebrow">ССЫЛКИ НА ПЛАТФОРМЫ</div><label>YouTube — ссылка на видео<input type="url" value={draft.youtube_url} onChange={e=>setDraft({...draft,youtube_url:e.target.value})} placeholder="https://youtube.com/watch?v=…" /></label><label>Яндекс Музыка — ссылка на трек<input type="url" value={draft.yandex_music_url} onChange={e=>setDraft({...draft,yandex_music_url:e.target.value})} placeholder="https://music.yandex.ru/album/…/track/…" /></label><label>Spotify — ссылка на трек<input type="url" value={draft.spotify_url} onChange={e=>setDraft({...draft,spotify_url:e.target.value})} placeholder="https://open.spotify.com/track/…" /></label></div><div className="form-actions"><button type="button" className="secondary" onClick={()=>setEditing(false)}>Отмена</button><button className="primary" disabled={saving}><Save size={16}/>{saving?'Сохраняем…':'Сохранить песню'}</button></div></form></section>
+        {!authReady ? <div className="welcome"><div className="eyebrow">ПОДКЛЮЧЕНИЕ</div><h1>Проверяем вход…</h1></div> : !session ? <div className="welcome"><div className="welcome-art"><KeyRound size={36}/></div><div className="eyebrow">ЗАКРЫТАЯ БИБЛИОТЕКА</div><h1>Войди,<br/><em>чтобы продолжить.</em></h1><p>Песни, аккорды, аудиозаписи и комментарии доступны только зарегистрированным пользователям. Войди или создай аккаунт в блоке «Аккаунт» слева.</p><button className="primary" onClick={()=>document.getElementById('auth')?.scrollIntoView({behavior:'smooth'})}><LogIn size={17}/> Перейти ко входу</button><div className="welcome-foot">ТЕКСТЫ · АККОРДЫ · ЗАПИСИ</div></div> : editing ? <section className="editor"><div className="eyebrow">{selected?.id?'РЕДАКТИРОВАНИЕ':'НОВАЯ ПЕСНЯ'}</div><h1>{selected?.id?'Изменить песню':'Добавить песню'}</h1><form onSubmit={saveSong} className="song-form"><label>Название<input value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})} required placeholder="Например, Бесполезно"/></label><label>Исполнитель<input value={draft.artist} onChange={e=>setDraft({...draft,artist:e.target.value})} placeholder="Кто исполняет"/></label><label>Исходная тональность<select value={draft.original_key} onChange={e=>setDraft({...draft,original_key:e.target.value})}>{KEYS.map(k=><option key={k}>{k}</option>)}</select></label><label>Текст и аккорды<textarea value={draft.lyrics} onChange={e=>setDraft({...draft,lyrics:e.target.value})} rows="14" placeholder={'[Am]Текст песни...\n[F]Аккорды указывай в квадратных скобках.'}/></label><label>Заметки<textarea value={draft.notes} onChange={e=>setDraft({...draft,notes:e.target.value})} rows="3" placeholder="Каподастр, бой, комментарии…"/></label><div className="links-editor"><div className="eyebrow">ССЫЛКИ НА ПЛАТФОРМЫ</div><label>YouTube — ссылка на видео<input type="url" value={draft.youtube_url} onChange={e=>setDraft({...draft,youtube_url:e.target.value})} placeholder="https://youtube.com/watch?v=…" /></label><label>Яндекс Музыка — ссылка на трек<input type="url" value={draft.yandex_music_url} onChange={e=>setDraft({...draft,yandex_music_url:e.target.value})} placeholder="https://music.yandex.ru/album/…/track/…" /></label><label>Spotify — ссылка на трек<input type="url" value={draft.spotify_url} onChange={e=>setDraft({...draft,spotify_url:e.target.value})} placeholder="https://open.spotify.com/track/…" /></label></div><div className="form-actions"><button type="button" className="secondary" onClick={()=>setEditing(false)}>Отмена</button><button className="primary" disabled={saving}><Save size={16}/>{saving?'Сохраняем…':'Сохранить песню'}</button></div></form></section>
         : selected ? <article className="song-view"><div className="eyebrow">ПЕСНЯ В БИБЛИОТЕКЕ</div><div className="song-title-line"><div><h1>{selected.title}</h1><p className="artist">{selected.artist || 'Исполнитель не указан'}</p></div>{session?.user?.id===OWNER_USER_ID&&session?.user?.id===selected.created_by&&<div className="song-tools"><button className="icon-btn" title="Редактировать" onClick={()=>startEdit(selected)}><Pencil size={17}/></button><button className="icon-btn danger" title="Удалить" onClick={()=>deleteSong(selected)}><Trash2 size={17}/></button></div>}</div>
           <div className="controls"><div className="key-pill">ТОНАЛЬНОСТЬ <b>{KEYS[(Math.max(0,KEYS.indexOf(selected.original_key||'C'))+transpose+120)%12]}</b></div><div className="transpose"><span>Транспонировать</span><button onClick={()=>setTranspose(v=>v-1)}>−</button><b>{transpose>0?'+':''}{transpose}</b><button onClick={()=>setTranspose(v=>v+1)}>+</button><button className="reset" onClick={()=>setTranspose(0)}>Сбросить</button></div></div>
           <div className="lyrics">{selected.lyrics ? transposeText(selected.lyrics,transpose).split('\n').map((line,i)=><div className="lyric-line" key={i}>{line ? line.split(/(\[[^\]]+\])/g).map((part,j)=>part.startsWith('[')?<span className="chord" key={j}>{part.slice(1,-1)}</span>:<span key={j}>{part}</span>) : <div className="spacer-line"/>}</div>) : <p className="muted">Текст пока не добавлен.</p>}</div>
@@ -247,10 +250,10 @@ export default function App() {
           <section className="comments-section">
             <div className="eyebrow">ОБСУЖДЕНИЕ</div>
             <h2><MessageCircle size={19}/> Комментарии <span className="comment-count">{comments.length}</span></h2>
-            <form className="comment-form" onSubmit={addComment}>
+            {session ? <form className="comment-form" onSubmit={addComment}>
               <textarea value={commentDraft} onChange={e=>setCommentDraft(e.target.value)} rows="3" maxLength="2000" placeholder="Напиши комментарий к песне…" required/>
               <button className="primary" type="submit" disabled={commentsBusy || !commentDraft.trim()}><Send size={15}/>{commentsBusy?'Отправляем…':'Отправить'}</button>
-            </form>
+            </form> : <p className="muted">Войди, чтобы читать и оставлять комментарии.</p>}
             <div className="comment-list">{comments.length ? comments.map(comment=><div className="comment-card" key={comment.id}>
               <div className="comment-meta">{comment.user_id ? <button className="comment-author" onClick={()=>openUserProfile(comment.user_id)}>{profileMap[comment.user_id]?.avatar_url?<img src={profileMap[comment.user_id].avatar_url} alt=""/>:null}{(profileMap[comment.user_id]?.username||(session?.user?.id===comment.user_id?'Ты':'Участник'))}</button> : <span className="comment-author">Гость</span>}<time>{new Date(comment.created_at).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'})}</time>
                 {session?.user?.id===comment.user_id&&<button className="comment-delete" title="Удалить комментарий" onClick={()=>deleteComment(comment)}><Trash2 size={14}/></button>}
