@@ -26,7 +26,7 @@ function formatKey(key) {
   return root + (isMinor ? 'm (Минорный)' : 'maj (Мажорный)');
 }
 function analyzeKeyCandidates(text) {
-  const tokens = [...(text || '').matchAll(/\\[([A-G](?:#|b|♯|♭)?(?:maj|min|m|dim|aug|sus|add)?\\d*(?:\\/[A-G](?:#|b|♯|♭)?)?)\\]/gi)].map(m=>m[1]);
+  const tokens = [...(text || '').matchAll(/\[([A-G](?:#|b|♯|♭)?(?:maj|min|m|dim|aug|sus|add)?\d*(?:\/[A-G](?:#|b|♯|♭)?)?)\]/gi)].map(m=>m[1]);
   const parsed = tokens.map(token => {
     const main=token.split('/')[0]; const match=main.match(/^([A-G](?:#|b|♯|♭)?)(.*)$/i); if(!match)return null;
     const root=NOTES[match[1]]||match[1].replace('#','♯').replace('b','♭'); const pc=KEYS.indexOf(root); if(pc<0)return null;
