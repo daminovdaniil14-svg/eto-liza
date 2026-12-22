@@ -64,3 +64,12 @@
 .cover-editor-actions{display:grid;justify-items:start;gap:7px}
 .cover-editor .upload-btn{position:relative;overflow:hidden}
 .cover-editor .upload-btn input{display:none}
+
+/* Song lyrics font-size controls */
+.font-size-control{display:flex;align-items:center;gap:9px;color:#8e8981;font-size:11px}
+.font-size-control button{border:1px solid #3b3832;background:#1c1b19;color:#eee;border-radius:7px;min-width:32px;height:28px;padding:0 7px;font-size:11px}
+.font-size-control button:disabled{opacity:.35;cursor:not-allowed}
+.font-size-control b{min-width:34px;text-align:center;color:#eee;font:11px 'DM Mono',monospace}
+.font-size-control .font-reset{width:auto;padding:0 9px;font-size:10px;color:#aaa}
+.lyrics .chord{font-size:calc(var(--lyrics-font-size, 15px) * .8)}
+@media(max-width:520px){.font-size-control{flex-wrap:wrap}}
