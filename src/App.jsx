@@ -19,7 +19,21 @@ function transposeText(text, steps) {
   if (!steps) return text;
   return text.split('\n').map(line => line.replace(/\[([A-G](?:#|b|♯|♭)?(?:m|maj|min|dim|aug|sus|add)?\d*(?:\/[A-G](?:#|b|♯|♭)?)?)\]/g, (_, chord) => '[' + transposeChord(chord, steps) + ']')).join('\n');
 }
-const emptySong = { title:'', artist:'', original_key:'C', lyrics:'', notes:'' };
+const emptySong = { title:'', artist:'', original_key:'C', lyrics:'', notes:'', youtube_url:'', yandex_music_url:'', spotify_url:'' };
+function getYouTubeEmbedUrl(value) {
+  if (!value) return '';
+  try {
+    const url = new URL(value.trim());
+    if (!['https:','http:'].includes(url.protocol)) return '';
+    let id = '';
+    if (url.hostname === 'youtu.be' || url.hostname === 'www.youtu.be') id = url.pathname.split('/').filter(Boolean)[0] || '';
+    else if (['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com'].includes(url.hostname)) {
+      if (url.pathname === '/watch') id = url.searchParams.get('v') || '';
+      else if (/^\/(embed|shorts)\//.test(url.pathname)) id = url.pathname.split('/')[2] || '';
+    }
+    return /^[a-zA-Z0-9_-]{11}$/.test(id) ? 'https://www.youtube-nocookie.com/embed/' + id : '';
+  } catch { return ''; }
+}
 
 export default function App() {
   const [session,setSession] = useState(null);
@@ -150,11 +164,11 @@ export default function App() {
     else setNotice('Не удалось загрузить комментарии: ' + commentError.message);
   }
   function startNew() { setSelected(null); setDraft(emptySong); setEditing(true); setTranspose(0); }
-  function startEdit(song) { if (!session || session.user.id !== song.created_by) return; setDraft({title:song.title||'',artist:song.artist||'',original_key:song.original_key||'C',lyrics:song.lyrics||'',notes:song.notes||''}); setSelected(song); setEditing(true); }
+  function startEdit(song) { if (!session || session.user.id !== song.created_by) return; setDraft({title:song.title||'',artist:song.artist||'',original_key:song.original_key||'C',lyrics:song.lyrics||'',notes:song.notes||'',youtube_url:song.youtube_url||'',yandex_music_url:song.yandex_music_url||'',spotify_url:song.spotify_url||''}); setSelected(song); setEditing(true); }
   async function saveSong(e) {
     e.preventDefault(); if (!session || (selected?.id && selected.created_by !== session.user.id)) return;
     setSaving(true); setNotice('');
-    const payload = {...draft, title:draft.title.trim(), artist:draft.artist.trim(), created_by:session.user.id};
+    const payload = {...draft, title:draft.title.trim(), artist:draft.artist.trim(), youtube_url:draft.youtube_url.trim(), yandex_music_url:draft.yandex_music_url.trim(), spotify_url:draft.spotify_url.trim(), created_by:session.user.id};
     const result = selected?.id
       ? await supabase.from('songs').update(payload).eq('id',selected.id).select().single()
       : await supabase.from('songs').insert(payload).select().single();
@@ -223,11 +237,12 @@ export default function App() {
       </aside>
       <section className="content">
         {notice && <div className="notice">{notice}<button onClick={()=>setNotice('')}><X size={15}/></button></div>}
-        {editing ? <section className="editor"><div className="eyebrow">{selected?.id?'РЕДАКТИРОВАНИЕ':'НОВАЯ ПЕСНЯ'}</div><h1>{selected?.id?'Изменить песню':'Добавить песню'}</h1><form onSubmit={saveSong} className="song-form"><label>Название<input value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})} required placeholder="Например, Бесполезно"/></label><label>Исполнитель<input value={draft.artist} onChange={e=>setDraft({...draft,artist:e.target.value})} placeholder="Кто исполняет"/></label><label>Исходная тональность<select value={draft.original_key} onChange={e=>setDraft({...draft,original_key:e.target.value})}>{KEYS.map(k=><option key={k}>{k}</option>)}</select></label><label>Текст и аккорды<textarea value={draft.lyrics} onChange={e=>setDraft({...draft,lyrics:e.target.value})} rows="14" placeholder={'[Am]Текст песни...\n[F]Аккорды указывай в квадратных скобках.'}/></label><label>Заметки<textarea value={draft.notes} onChange={e=>setDraft({...draft,notes:e.target.value})} rows="3" placeholder="Каподастр, бой, комментарии…"/></label><div className="form-actions"><button type="button" className="secondary" onClick={()=>setEditing(false)}>Отмена</button><button className="primary" disabled={saving}><Save size={16}/>{saving?'Сохраняем…':'Сохранить песню'}</button></div></form></section>
+        {editing ? <section className="editor"><div className="eyebrow">{selected?.id?'РЕДАКТИРОВАНИЕ':'НОВАЯ ПЕСНЯ'}</div><h1>{selected?.id?'Изменить песню':'Добавить песню'}</h1><form onSubmit={saveSong} className="song-form"><label>Название<input value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})} required placeholder="Например, Бесполезно"/></label><label>Исполнитель<input value={draft.artist} onChange={e=>setDraft({...draft,artist:e.target.value})} placeholder="Кто исполняет"/></label><label>Исходная тональность<select value={draft.original_key} onChange={e=>setDraft({...draft,original_key:e.target.value})}>{KEYS.map(k=><option key={k}>{k}</option>)}</select></label><label>Текст и аккорды<textarea value={draft.lyrics} onChange={e=>setDraft({...draft,lyrics:e.target.value})} rows="14" placeholder={'[Am]Текст песни...\n[F]Аккорды указывай в квадратных скобках.'}/></label><label>Заметки<textarea value={draft.notes} onChange={e=>setDraft({...draft,notes:e.target.value})} rows="3" placeholder="Каподастр, бой, комментарии…"/></label><div className="links-editor"><div className="eyebrow">ССЫЛКИ НА ПЛАТФОРМЫ</div><label>YouTube — ссылка на видео<input type="url" value={draft.youtube_url} onChange={e=>setDraft({...draft,youtube_url:e.target.value})} placeholder="https://youtube.com/watch?v=…" /></label><label>Яндекс Музыка — ссылка на трек<input type="url" value={draft.yandex_music_url} onChange={e=>setDraft({...draft,yandex_music_url:e.target.value})} placeholder="https://music.yandex.ru/album/…/track/…" /></label><label>Spotify — ссылка на трек<input type="url" value={draft.spotify_url} onChange={e=>setDraft({...draft,spotify_url:e.target.value})} placeholder="https://open.spotify.com/track/…" /></label></div><div className="form-actions"><button type="button" className="secondary" onClick={()=>setEditing(false)}>Отмена</button><button className="primary" disabled={saving}><Save size={16}/>{saving?'Сохраняем…':'Сохранить песню'}</button></div></form></section>
         : selected ? <article className="song-view"><div className="eyebrow">ПЕСНЯ В БИБЛИОТЕКЕ</div><div className="song-title-line"><div><h1>{selected.title}</h1><p className="artist">{selected.artist || 'Исполнитель не указан'}</p></div>{session?.user?.id===selected.created_by&&<div className="song-tools"><button className="icon-btn" title="Редактировать" onClick={()=>startEdit(selected)}><Pencil size={17}/></button><button className="icon-btn danger" title="Удалить" onClick={()=>deleteSong(selected)}><Trash2 size={17}/></button></div>}</div>
           <div className="controls"><div className="key-pill">ТОНАЛЬНОСТЬ <b>{KEYS[(Math.max(0,KEYS.indexOf(selected.original_key||'C'))+transpose+120)%12]}</b></div><div className="transpose"><span>Транспонировать</span><button onClick={()=>setTranspose(v=>v-1)}>−</button><b>{transpose>0?'+':''}{transpose}</b><button onClick={()=>setTranspose(v=>v+1)}>+</button><button className="reset" onClick={()=>setTranspose(0)}>Сбросить</button></div></div>
           <div className="lyrics">{selected.lyrics ? transposeText(selected.lyrics,transpose).split('\n').map((line,i)=><div className="lyric-line" key={i}>{line ? line.split(/(\[[^\]]+\])/g).map((part,j)=>part.startsWith('[')?<span className="chord" key={j}>{part.slice(1,-1)}</span>:<span key={j}>{part}</span>) : <div className="spacer-line"/>}</div>) : <p className="muted">Текст пока не добавлен.</p>}</div>
           {selected.notes&&<div className="notes"><b>Заметки</b><p>{selected.notes}</p></div>}
+          {(selected.youtube_url||selected.yandex_music_url||selected.spotify_url)&&<section className="music-links"><div className="eyebrow">СЛУШАТЬ И СМОТРЕТЬ</div><h2>Песня на платформах</h2>{getYouTubeEmbedUrl(selected.youtube_url)&&<div className="youtube-preview"><iframe src={getYouTubeEmbedUrl(selected.youtube_url)} title={'YouTube: '+selected.title} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen/></div>}<div className="platform-links">{selected.youtube_url&&<a href={selected.youtube_url} target="_blank" rel="noreferrer">YouTube <span>Открыть видео ↗</span></a>}{selected.yandex_music_url&&<a href={selected.yandex_music_url} target="_blank" rel="noreferrer">Яндекс Музыка <span>Открыть трек ↗</span></a>}{selected.spotify_url&&<a href={selected.spotify_url} target="_blank" rel="noreferrer">Spotify <span>Открыть трек ↗</span></a>}</div></section>}
           <section className="comments-section">
             <div className="eyebrow">ОБСУЖДЕНИЕ</div>
             <h2><MessageCircle size={19}/> Комментарии <span className="comment-count">{comments.length}</span></h2>
