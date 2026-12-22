@@ -55,3 +55,12 @@
 .platform-links a:hover{border-color:#e875a7;background:#21191e}
 .platform-links a span{color:#ff9bc5;font-size:11px;font-weight:600}
 @media(max-width:520px){.platform-links a{align-items:flex-start;flex-direction:column;gap:5px}}
+
+.song-cover-thumb{width:42px;height:42px;flex:0 0 42px;object-fit:cover;border-radius:9px;border:1px solid #494047;background:#211d20}
+.cover-editor{display:grid;gap:12px;padding:17px;border:1px solid #393236;border-radius:11px;background:#171516}
+.cover-editor-row{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.cover-preview{width:112px;height:112px;flex:0 0 112px;object-fit:cover;border-radius:12px;border:1px solid #51404a;background:#211d20}
+.cover-placeholder{display:grid;place-items:center;color:#ff9bc5;background:#2a2026}
+.cover-editor-actions{display:grid;justify-items:start;gap:7px}
+.cover-editor .upload-btn{position:relative;overflow:hidden}
+.cover-editor .upload-btn input{display:none}
