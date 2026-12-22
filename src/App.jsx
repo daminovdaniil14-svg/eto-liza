@@ -111,7 +111,7 @@ export default function App() {
     const {data:{subscription}} = supabase.auth.onAuthStateChange((_event,next) => { setSession(next); setAuthReady(true); });
     return () => subscription.unsubscribe();
   }, []);
-  useEffect(() => { if (session?.user?.id) { loadSongs(); loadPlaylists(); } else { setSongs([]); setPlaylists([]); setActivePlaylist(null); setSelected(null); setAudio([]); setComments([]); setEditing(false); setPlaylistEditing(false); setLoading(false); } }, [session?.user?.id]);
+  useEffect(() => { if (session?.user?.id) { loadSongs(); loadPlaylists(); } else { setSongs([]); setPlaylists([]); setActivePlaylist(null); setActiveSection('home'); setSelected(null); setAudio([]); setComments([]); setEditing(false); setPlaylistEditing(false); setLoading(false); } }, [session?.user?.id]);
   useEffect(() => { if (session?.user?.id) loadProfile(); else { setProfile(null); setProfileOpen(false); } }, [session?.user?.id]);
   async function loadProfile() {
     if (!session?.user?.id) return;
