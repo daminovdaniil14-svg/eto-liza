@@ -200,3 +200,13 @@
 .playlist-song-option small{font-size:10px;color:#958b91}
 @media(max-width:620px){.playlist-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.playlist-card-copy{padding:13px 34px 15px 13px}.playlist-card-copy b{font-size:14px}.playlist-page-heading{align-items:flex-start;gap:14px}.playlist-page-heading>img{width:104px;height:104px;flex-basis:104px}.playlist-page-heading h1{font-size:30px}}
 @media(max-width:390px){.playlist-grid{grid-template-columns:1fr}}
+
+
+.key-suggestions{margin:4px 0 18px;padding:16px;border:1px solid var(--border,rgba(255,255,255,.1));border-radius:14px;background:rgba(255,255,255,.025)}
+.key-suggestions>.eyebrow{margin-bottom:8px}
+.key-suggestion-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0}
+.key-suggestion{display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:12px;border:1px solid var(--border,rgba(255,255,255,.12));border-radius:10px;background:rgba(255,255,255,.025);color:inherit;text-align:left;cursor:pointer;transition:border-color .2s,background .2s}
+.key-suggestion b{font-size:14px}
+.key-suggestion span{font-size:11px;color:var(--muted,#999)}
+.key-suggestion.selected{border-color:var(--accent,#e58ab5);background:rgba(229,138,181,.1)}
+@media(max-width:600px){.key-suggestion-list{grid-template-columns:1fr}}
