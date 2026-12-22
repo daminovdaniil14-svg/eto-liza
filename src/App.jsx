@@ -1,3 +1,4 @@
+import React from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { Search, Plus, Music2, LogIn, LogOut, Upload, Pencil, Trash2, X, Save, Headphones, KeyRound, MessageCircle, Send, UserRound, Camera, Globe } from 'lucide-react';
@@ -25,23 +26,39 @@ function formatKey(key) {
   return root + (isMinor ? 'm (Минорный)' : 'maj (Мажорный)');
 }
 function analyzeKeyCandidates(text) {
-  const tokens = [...(text || '').matchAll(/\[([A-G](?:#|b|♯|♭)?(?:maj|min|m|dim|aug|sus|add)?\d*(?:\/[A-G](?:#|b|♯|♭)?)?)\]/gi)].map(m=>m[1]);
-  const parsed = tokens.map(token => {
-    const main=token.split('/')[0]; const match=main.match(/^([A-G](?:#|b|♯|♭)?)(.*)$/i); if(!match)return null;
-    const root=NOTES[match[1]]||match[1].replace('#','♯').replace('b','♭'); const pc=KEYS.indexOf(root); if(pc<0)return null;
-    const suffix=match[2].toLowerCase();
-    const quality=/dim/.test(suffix)?'dim':/aug/.test(suffix)?'aug':/^m(?!aj)|^min/.test(suffix)?'minor':/sus/.test(suffix)?'sus':'major';
-    return {pc,quality};
+  const tokens = [...(text || '').matchAll(/\[([A-G](?:#|b|♯|♭)?(?:maj|min|m|dim|aug|sus|add)?\d*(?:\/[A-G](?:#|b|♯|♭)?)?)\]/gi)].map(match => match[1]);
+  const chords = tokens.map(token => {
+    const main = token.split('/')[0];
+    const match = main.match(/^([A-G](?:#|b|♯|♭)?)(.*)$/i);
+    if (!match) return null;
+    const root = NOTES[match[1]] || match[1].replace('#', '♯').replace('b', '♭');
+    const pitch = KEYS.indexOf(root);
+    if (pitch < 0) return null;
+    const suffix = match[2].toLowerCase();
+    const quality = /dim/.test(suffix) ? 'dim' : /aug/.test(suffix) ? 'aug' : /^m(?!aj)|^min/.test(suffix) ? 'minor' : /sus/.test(suffix) ? 'sus' : 'major';
+    return { pitch, quality };
   }).filter(Boolean);
-  if(!parsed.length)return [];
-  const scales={major:[0,2,4,5,7,9,11],minor:[0,2,3,5,7,8,10]};
-  const triads={major:['major','minor','minor','major','major','minor','dim'],minor:['minor','dim','major','minor','minor','major','major']};
-  return KEYS.flatMap((root,ri)=>['major','minor'].map(mode=>{
-    const scale=scales[mode]; let score=0;
-    parsed.forEach(({pc,quality})=>{const degree=(pc-ri+12)%12;const di=scale.indexOf(degree);if(di>=0){score+=2.2;const expected=triads[mode][di];if(quality===expected)score+=1.35;else if(quality==='sus')score+=0.25;else score-=0.9;if(di===0)score+=1.1;if(di===4)score+=0.45;}else score-=1.1;});
-    score+=Math.min(parsed.filter(ch=>ch.pc===ri).length,3)*0.35;
-    return {key:root+(mode==='minor'?'m':''),score,total:parsed.length};
-  })).sort((a,b)=>b.score-a.score).slice(0,3);
+  if (!chords.length) return [];
+  const scales = { major: [0,2,4,5,7,9,11], minor: [0,2,3,5,7,8,10] };
+  const triads = { major: ['major','minor','minor','major','major','minor','dim'], minor: ['minor','dim','major','minor','minor','major','major'] };
+  return KEYS.flatMap((root, rootIndex) => ['major','minor'].map(mode => {
+    const scale = scales[mode];
+    let score = 0;
+    chords.forEach(({ pitch, quality }) => {
+      const degree = (pitch - rootIndex + 12) % 12;
+      const degreeIndex = scale.indexOf(degree);
+      if (degreeIndex < 0) { score -= 1.1; return; }
+      score += 2.2;
+      const expected = triads[mode][degreeIndex];
+      if (quality === expected) score += 1.35;
+      else if (quality === 'sus') score += 0.25;
+      else score -= 0.9;
+      if (degreeIndex === 0) score += 1.1;
+      if (degreeIndex === 4) score += 0.45;
+    });
+    score += Math.min(chords.filter(chord => chord.pitch === rootIndex).length, 3) * 0.35;
+    return { key: root + (mode === 'minor' ? 'm' : ''), score, total: chords.length };
+  })).sort((a, b) => b.score - a.score).slice(0, 3);
 }
 function transposeKey(key, steps) {
   const isMinor = /m$/i.test(key || '');
@@ -95,7 +112,7 @@ export default function App() {
   const [autoScrollSpeed,setAutoScrollSpeed] = useState(30);
   const [editing,setEditing] = useState(false);
   const [draft,setDraft] = useState(emptySong);
-  const keySuggestions = useMemo(()=>analyzeKeyCandidates(draft.lyrics),[draft.lyrics]);
+  const keySuggestions = useMemo(() => analyzeKeyCandidates(draft.lyrics), [draft.lyrics]);
   const [coverFile,setCoverFile] = useState(null);
   const [coverPreview,setCoverPreview] = useState('');
   const [removeCover,setRemoveCover] = useState(false);
@@ -366,7 +383,8 @@ export default function App() {
       </aside>
       <section className="content">
         {notice && <div className="notice">{notice}<button onClick={()=>setNotice('')}><X size={15}/></button></div>}
-        {!authReady ? <div className="welcome"><div className="eyebrow">ПОДКЛЮЧЕНИЕ</div><h1>Проверяем вход…</h1></div> : !session ? <div className="welcome"><div className="welcome-art"><KeyRound size={36}/></div><div className="eyebrow">ЗАКРЫТАЯ БИБЛИОТЕКА</div><h1>Войди,<br/><em>чтобы продолжить.</em></h1><p>Песни, аккорды, аудиозаписи и комментарии доступны только зарегистрированным пользователям. Войди или создай аккаунт в блоке «Аккаунт» слева.</p><button className="primary" onClick={()=>document.getElementById('auth')?.scrollIntoView({behavior:'smooth'})}><LogIn size={17}/> Перейти ко входу</button><div className="welcome-foot">ТЕКСТЫ · АККОРДЫ · ЗАПИСИ</div></div> : playlistEditing ? <section className="editor playlist-editor"><button className="back-to-catalog" type="button" onClick={()=>setPlaylistEditing(false)}>← Назад</button><div className="eyebrow">УПРАВЛЕНИЕ КАТАЛОГОМ</div><h1>{activePlaylist?.id?'Редактировать подборку':'Новая подборка'}</h1><form className="song-form" onSubmit={savePlaylist}><label>Название подборки<input value={playlistDraft.title} onChange={e=>setPlaylistDraft({...playlistDraft,title:e.target.value})} required maxLength="100" placeholder="Например, Лучшее"/></label><label>Название группы / исполнителя<input value={playlistDraft.group_name} onChange={e=>setPlaylistDraft({...playlistDraft,group_name:e.target.value})} maxLength="100" placeholder="Например, ЭтоЛиза"/></label><label>Описание<textarea value={playlistDraft.description} onChange={e=>setPlaylistDraft({...playlistDraft,description:e.target.value})} rows="3" maxLength="500" placeholder="Коротко о подборке…"/></label><div className="cover-editor"><div className="eyebrow">ОБЛОЖКА ПОДБОРКИ</div><div className="cover-editor-row">{playlistCoverPreview&&!removePlaylistCover?<img className="playlist-cover-preview" src={playlistCoverPreview} alt="Предпросмотр обложки"/>:<div className="playlist-cover-preview cover-placeholder"><Music2 size={28}/></div>}<div className="cover-editor-actions"><label className="upload-btn"><Upload size={15}/>{playlistCoverFile?'Выбрать другую':'Загрузить картинку'}<input type="file" accept="image/png,image/jpeg,image/gif" onChange={e=>{const file=e.target.files?.[0];if(!file)return;if(!['image/png','image/jpeg','image/gif'].includes(file.type)){setNotice('Подойдут только PNG, JPG или GIF.');e.target.value='';return;}if(file.size>10*1024*1024){setNotice('Картинка не должна превышать 10 МБ.');e.target.value='';return;}setPlaylistCoverFile(file);setPlaylistCoverPreview(URL.createObjectURL(file));setRemovePlaylistCover(false);}}/></label>{playlistCoverPreview&&!removePlaylistCover&&<button type="button" className="text-button" onClick={()=>{setPlaylistCoverFile(null);setPlaylistCoverPreview('');setPlaylistDraft({...playlistDraft,cover_url:''});setRemovePlaylistCover(true);}}>Убрать обложку</button>}<span className="muted small">PNG, JPG или GIF · до 10 МБ</span></div></div></div><div className="playlist-song-picker"><div className="eyebrow">ПЕСНИ В ПОДБОРКЕ · {playlistSongIds.length}</div>{songs.map(song=><label className="playlist-song-option" key={song.id}><input type="checkbox" checked={playlistSongIds.includes(song.id)} onChange={e=>setPlaylistSongIds(ids=>e.target.checked?[...ids,song.id]:ids.filter(id=>id!==song.id))}/><span><b>{song.title}</b><small>{song.artist||'Исполнитель не указан'}</small></span></label>)}</div><div className="form-actions"><button type="button" className="secondary" onClick={()=>setPlaylistEditing(false)}>Отмена</button><button className="primary" disabled={playlistSaving}><Save size={16}/>{playlistSaving?'Сохраняем…':'Сохранить подборку'}</button></div></form></section> : editing ? <section className="editor"><div className="eyebrow">{selected?.id?'РЕДАКТИРОВАНИЕ':'НОВАЯ ПЕСНЯ'}</div><h1>{selected?.id?'Изменить песню':'Добавить песню'}</h1><form onSubmit={saveSong} className="song-form"><label>Название<input value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})} required placeholder="Например, Бесполезно"/></label><label>Исполнитель<input value={draft.artist} onChange={e=>{const artist=e.target.value;const normalized=artist.trim().toLocaleLowerCase("ru-RU").replace(/[\\s_-]+/g,"");setDraft({...draft,artist,category:normalized==="этолиза"?"band":"cover"});}} placeholder="Кто исполняет"/></label><label>Раздел<select value={draft.category||"cover"} onChange={e=>setDraft({...draft,category:e.target.value})}><option value="band">ЭтоЛиза — песни группы</option><option value="cover">Остальные — каверы</option></select></label><div className="cover-editor"><div className="eyebrow">ОБЛОЖКА ПЕСНИ</div><div className="cover-editor-row">{coverPreview?<img className="cover-preview" src={coverPreview} alt="Предпросмотр обложки"/>:<div className="cover-preview cover-placeholder"><Music2 size={26}/></div>}<div className="cover-editor-actions"><label className="upload-btn"><Upload size={15}/>{coverFile?'Выбрать другую':'Загрузить обложку'}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{const file=e.target.files?.[0];if(!file)return;if(file.size>5*1024*1024){setNotice('Обложка не должна превышать 5 МБ.');e.target.value='';return;}setCoverFile(file);setCoverPreview(URL.createObjectURL(file));setRemoveCover(false);}}/></label>{coverPreview&&<button type="button" className="text-button" onClick={()=>{setCoverFile(null);setCoverPreview('');setDraft({...draft,cover_url:''});setRemoveCover(true);}}>Убрать обложку</button>}<span className="muted small">JPG, PNG или WEBP · до 5 МБ</span></div></div></div><label>Исходная тональность<select value={draft.original_key} onChange={e=>setDraft({...draft,original_key:e.target.value})}><optgroup label="Мажорные тональности">{KEYS.map(k=><option key={k} value={k}>{formatKey(k)}</option>)}</optgroup><optgroup label="Минорные тональности">{KEYS.map(k=><option key={k+'m'} value={k+'m'}>{formatKey(k+'m')}</option>)}</optgroup></select></label><div className="key-suggestions"><div className="eyebrow">ПОДБОР ТОНАЛЬНОСТИ ПО АККОРДАМ</div>{keySuggestions.length ? <><p className="muted small">Нашли несколько подходящих вариантов. Выбери тот, который лучше звучит с песней:</p><div className="key-suggestion-list">{keySuggestions.map((item,index)=><button type="button" className={draft.original_key===item.key?'key-suggestion selected':'key-suggestion'} key={item.key} onClick={()=>setDraft({...draft,original_key:item.key})}><b>{formatKey(item.key)}</b><span>{index===0?'Наиболее вероятная':index===1?'Второй вариант':'Третий вариант'}</span></button>)}</div><span className="muted small">Найдено аккордов: {keySuggestions[0].total}. Это музыкальная оценка, а не гарантированное определение тональности.</span></> : <p className="muted small">Добавь аккорды в квадратных скобках, например [Am], [F], [C], [G], чтобы увидеть варианты.</p>}</div>, useMemo, useState } from 'react';
+        {!authReady ? <div className="welcome"><div className="eyebrow">ПОДКЛЮЧЕНИЕ</div><h1>Проверяем вход…</h1></div> : !session ? <div className="welcome"><div className="welcome-art"><KeyRound size={36}/></div><div className="eyebrow">ЗАКРЫТАЯ БИБЛИОТЕКА</div><h1>Войди,<br/><em>чтобы продолжить.</em></h1><p>Песни, аккорды, аудиозаписи и комментарии доступны только зарегистрированным пользователям. Войди или создай аккаунт в блоке «Аккаунт» слева.</p><button className="primary" onClick={()=>document.getElementById('auth')?.scrollIntoView({behavior:'smooth'})}><LogIn size={17}/> Перейти ко входу</button><div className="welcome-foot">ТЕКСТЫ · АККОРДЫ · ЗАПИСИ</div></div> : playlistEditing ? <section className="editor playlist-editor"><button className="back-to-catalog" type="button" onClick={()=>setPlaylistEditing(false)}>← Назад</button><div className="eyebrow">УПРАВЛЕНИЕ КАТАЛОГОМ</div><h1>{activePlaylist?.id?'Редактировать подборку':'Новая подборка'}</h1><form className="song-form" onSubmit={savePlaylist}><label>Название подборки<input value={playlistDraft.title} onChange={e=>setPlaylistDraft({...playlistDraft,title:e.target.value})} required maxLength="100" placeholder="Например, Лучшее"/></label><label>Название группы / исполнителя<input value={playlistDraft.group_name} onChange={e=>setPlaylistDraft({...playlistDraft,group_name:e.target.value})} maxLength="100" placeholder="Например, ЭтоЛиза"/></label><label>Описание<textarea value={playlistDraft.description} onChange={e=>setPlaylistDraft({...playlistDraft,description:e.target.value})} rows="3" maxLength="500" placeholder="Коротко о подборке…"/></label><div className="cover-editor"><div className="eyebrow">ОБЛОЖКА ПОДБОРКИ</div><div className="cover-editor-row">{playlistCoverPreview&&!removePlaylistCover?<img className="playlist-cover-preview" src={playlistCoverPreview} alt="Предпросмотр обложки"/>:<div className="playlist-cover-preview cover-placeholder"><Music2 size={28}/></div>}<div className="cover-editor-actions"><label className="upload-btn"><Upload size={15}/>{playlistCoverFile?'Выбрать другую':'Загрузить картинку'}<input type="file" accept="image/png,image/jpeg,image/gif" onChange={e=>{const file=e.target.files?.[0];if(!file)return;if(!['image/png','image/jpeg','image/gif'].includes(file.type)){setNotice('Подойдут только PNG, JPG или GIF.');e.target.value='';return;}if(file.size>10*1024*1024){setNotice('Картинка не должна превышать 10 МБ.');e.target.value='';return;}setPlaylistCoverFile(file);setPlaylistCoverPreview(URL.createObjectURL(file));setRemovePlaylistCover(false);}}/></label>{playlistCoverPreview&&!removePlaylistCover&&<button type="button" className="text-button" onClick={()=>{setPlaylistCoverFile(null);setPlaylistCoverPreview('');setPlaylistDraft({...playlistDraft,cover_url:''});setRemovePlaylistCover(true);}}>Убрать обложку</button>}<span className="muted small">PNG, JPG или GIF · до 10 МБ</span></div></div></div><div className="playlist-song-picker"><div className="eyebrow">ПЕСНИ В ПОДБОРКЕ · {playlistSongIds.length}</div>{songs.map(song=><label className="playlist-song-option" key={song.id}><input type="checkbox" checked={playlistSongIds.includes(song.id)} onChange={e=>setPlaylistSongIds(ids=>e.target.checked?[...ids,song.id]:ids.filter(id=>id!==song.id))}/><span><b>{song.title}</b><small>{song.artist||'Исполнитель не указан'}</small></span></label>)}</div><div className="form-actions"><button type="button" className="secondary" onClick={()=>setPlaylistEditing(false)}>Отмена</button><button className="primary" disabled={playlistSaving}><Save size={16}/>{playlistSaving?'Сохраняем…':'Сохранить подборку'}</button></div></form></section> : editing ? <section className="editor"><div className="eyebrow">{selected?.id?'РЕДАКТИРОВАНИЕ':'НОВАЯ ПЕСНЯ'}</div><h1>{selected?.id?'Изменить песню':'Добавить песню'}</h1><form onSubmit={saveSong} className="song-form"><label>Название<input value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})} required placeholder="Например, Бесполезно"/></label><label>Исполнитель<input value={draft.artist} onChange={e=>{const artist=e.target.value;const normalized=artist.trim().toLocaleLowerCase("ru-RU").replace(/[\\s_-]+/g,"");setDraft({...draft,artist,category:normalized==="этолиза"?"band":"cover"});}} placeholder="Кто исполняет"/></label><label>Раздел<select value={draft.category||"cover"} onChange={e=>setDraft({...draft,category:e.target.value})}><option value="band">ЭтоЛиза — песни группы</option><option value="cover">Остальные — каверы</option></select></label><div className="cover-editor"><div className="eyebrow">ОБЛОЖКА ПЕСНИ</div><div className="cover-editor-row">{coverPreview?<img className="cover-preview" src={coverPreview} alt="Предпросмотр обложки"/>:<div className="cover-preview cover-placeholder"><Music2 size={26}/></div>}<div className="cover-editor-actions"><label className="upload-btn"><Upload size={15}/>{coverFile?'Выбрать другую':'Загрузить обложку'}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{const file=e.target.files?.[0];if(!file)return;if(file.size>5*1024*1024){setNotice('Обложка не должна превышать 5 МБ.');e.target.value='';return;}setCoverFile(file);setCoverPreview(URL.createObjectURL(file));setRemoveCover(false);}}/></label>{coverPreview&&<button type="button" className="text-button" onClick={()=>{setCoverFile(null);setCoverPreview('');setDraft({...draft,cover_url:''});setRemoveCover(true);}}>Убрать обложку</button>}<span className="muted small">JPG, PNG или WEBP · до 5 МБ</span></div></div></div><label>Исходная тональность<select value={draft.original_key} onChange={e=>setDraft({...draft,original_key:e.target.value})}><optgroup label="Мажорные тональности">{KEYS.map(k=><option key={k} value={k}>{formatKey(k)}</option>)}</optgroup><optgroup label="Минорные тональности">{KEYS.map(k=><option key={k+'m'} value={k+'m'}>{formatKey(k+'m')}</option>)}</optgroup></select></label><div className="key-suggestions"><div className="eyebrow">ПОДБОР ТОНАЛЬНОСТИ ПО АККОРДАМ</div>{keySuggestions.length ? <><p className="muted small">Нашли несколько подходящих вариантов. Выбери тот, который лучше звучит с песней:</p><div className="key-suggestion-list">{keySuggestions.map((item,index)=><button type="button" className={draft.original_key===item.key?'key-suggestion selected':'key-suggestion'} key={item.key} onClick={()=>setDraft({...draft,original_key:item.key})}><b>{formatKey(item.key)}</b><span>{index===0?'Наиболее вероятная':index===1?'Второй вариант':'Третий вариант'}</span></button>)}</div><span className="muted small">Найдено аккордов: {keySuggestions[0].total}. Это музыкальная оценка, а не гарантированное определение тональности.</span></> : <p className="muted small">Добавь аккорды в квадратных скобках, например [Am], [F], [C], [G], чтобы увидеть варианты.</p>}</div>'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { Search, Plus, Music2, LogIn, LogOut, Upload, Pencil, Trash2, X, Save, Headphones, KeyRound, MessageCircle, Send, UserRound, Camera, Globe } from 'lucide-react';
 
@@ -393,23 +411,39 @@ function formatKey(key) {
   return root + (isMinor ? 'm (Минорный)' : 'maj (Мажорный)');
 }
 function analyzeKeyCandidates(text) {
-  const tokens = [...(text || '').matchAll(/\[([A-G](?:#|b|♯|♭)?(?:maj|min|m|dim|aug|sus|add)?\d*(?:\/[A-G](?:#|b|♯|♭)?)?)\]/gi)].map(m=>m[1]);
-  const parsed = tokens.map(token => {
-    const main=token.split('/')[0]; const match=main.match(/^([A-G](?:#|b|♯|♭)?)(.*)$/i); if(!match)return null;
-    const root=NOTES[match[1]]||match[1].replace('#','♯').replace('b','♭'); const pc=KEYS.indexOf(root); if(pc<0)return null;
-    const suffix=match[2].toLowerCase();
-    const quality=/dim/.test(suffix)?'dim':/aug/.test(suffix)?'aug':/^m(?!aj)|^min/.test(suffix)?'minor':/sus/.test(suffix)?'sus':'major';
-    return {pc,quality};
+  const tokens = [...(text || '').matchAll(/\[([A-G](?:#|b|♯|♭)?(?:maj|min|m|dim|aug|sus|add)?\d*(?:\/[A-G](?:#|b|♯|♭)?)?)\]/gi)].map(match => match[1]);
+  const chords = tokens.map(token => {
+    const main = token.split('/')[0];
+    const match = main.match(/^([A-G](?:#|b|♯|♭)?)(.*)$/i);
+    if (!match) return null;
+    const root = NOTES[match[1]] || match[1].replace('#', '♯').replace('b', '♭');
+    const pitch = KEYS.indexOf(root);
+    if (pitch < 0) return null;
+    const suffix = match[2].toLowerCase();
+    const quality = /dim/.test(suffix) ? 'dim' : /aug/.test(suffix) ? 'aug' : /^m(?!aj)|^min/.test(suffix) ? 'minor' : /sus/.test(suffix) ? 'sus' : 'major';
+    return { pitch, quality };
   }).filter(Boolean);
-  if(!parsed.length)return [];
-  const scales={major:[0,2,4,5,7,9,11],minor:[0,2,3,5,7,8,10]};
-  const triads={major:['major','minor','minor','major','major','minor','dim'],minor:['minor','dim','major','minor','minor','major','major']};
-  return KEYS.flatMap((root,ri)=>['major','minor'].map(mode=>{
-    const scale=scales[mode]; let score=0;
-    parsed.forEach(({pc,quality})=>{const degree=(pc-ri+12)%12;const di=scale.indexOf(degree);if(di>=0){score+=2.2;const expected=triads[mode][di];if(quality===expected)score+=1.35;else if(quality==='sus')score+=0.25;else score-=0.9;if(di===0)score+=1.1;if(di===4)score+=0.45;}else score-=1.1;});
-    score+=Math.min(parsed.filter(ch=>ch.pc===ri).length,3)*0.35;
-    return {key:root+(mode==='minor'?'m':''),score,total:parsed.length};
-  })).sort((a,b)=>b.score-a.score).slice(0,3);
+  if (!chords.length) return [];
+  const scales = { major: [0,2,4,5,7,9,11], minor: [0,2,3,5,7,8,10] };
+  const triads = { major: ['major','minor','minor','major','major','minor','dim'], minor: ['minor','dim','major','minor','minor','major','major'] };
+  return KEYS.flatMap((root, rootIndex) => ['major','minor'].map(mode => {
+    const scale = scales[mode];
+    let score = 0;
+    chords.forEach(({ pitch, quality }) => {
+      const degree = (pitch - rootIndex + 12) % 12;
+      const degreeIndex = scale.indexOf(degree);
+      if (degreeIndex < 0) { score -= 1.1; return; }
+      score += 2.2;
+      const expected = triads[mode][degreeIndex];
+      if (quality === expected) score += 1.35;
+      else if (quality === 'sus') score += 0.25;
+      else score -= 0.9;
+      if (degreeIndex === 0) score += 1.1;
+      if (degreeIndex === 4) score += 0.45;
+    });
+    score += Math.min(chords.filter(chord => chord.pitch === rootIndex).length, 3) * 0.35;
+    return { key: root + (mode === 'minor' ? 'm' : ''), score, total: chords.length };
+  })).sort((a, b) => b.score - a.score).slice(0, 3);
 }
 function transposeKey(key, steps) {
   const isMinor = /m$/i.test(key || '');
@@ -463,7 +497,7 @@ export default function App() {
   const [autoScrollSpeed,setAutoScrollSpeed] = useState(30);
   const [editing,setEditing] = useState(false);
   const [draft,setDraft] = useState(emptySong);
-  const keySuggestions = useMemo(()=>analyzeKeyCandidates(draft.lyrics),[draft.lyrics]);
+  const keySuggestions = useMemo(() => analyzeKeyCandidates(draft.lyrics), [draft.lyrics]);
   const [coverFile,setCoverFile] = useState(null);
   const [coverPreview,setCoverPreview] = useState('');
   const [removeCover,setRemoveCover] = useState(false);
