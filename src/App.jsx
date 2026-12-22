@@ -206,10 +206,10 @@ export default function App() {
     const {data,error} = supabase.storage.from('song-audio').getPublicUrl(path);
     if (error) setNotice(error.message); else window.open(data.publicUrl,'_blank','noopener,noreferrer');
   }
-  if (!supabase) return <main className="setup"><div className="brand-mark">Л</div><h1>Это Лиза</h1><p>Чтобы запустить сайт, добавь переменные окружения Supabase в Vercel:</p><code>VITE_SUPABASE_URL</code><code>VITE_SUPABASE_ANON_KEY</code></main>;
+  if (!supabase) return <main className="setup"><img className="brand-mark" src="/logo.png" alt="" /><h1>Это Лиза</h1><p>Чтобы запустить сайт, добавь переменные окружения Supabase в Vercel:</p><code>VITE_SUPABASE_URL</code><code>VITE_SUPABASE_ANON_KEY</code></main>;
 
   return <div className="app-shell">
-    <header className="topbar"><a className="brand" href="#" onClick={()=>{setSelected(null);setEditing(false)}}><span className="brand-mark">Л</span><span>это лиза<span className="brand-dot">.</span><small>общая база песен</small></span></a>
+    <header className="topbar"><a className="brand" href="#" onClick={()=>{setSelected(null);setEditing(false)}}><img className="brand-mark" src="/logo.png" alt="" /><span>это лиза<span className="brand-dot">.</span><small>общая база песен</small></span></a>
       <div className="top-actions">{session ? <><button className="profile-trigger" onClick={()=>{setProfileDraft({username:profile?.username||'',bio:profile?.bio||'',website:profile?.website||''});setProfileOpen(true)}}>{profile?.avatar_url?<img src={profile.avatar_url} alt=""/>:<UserRound size={17}/>}<span>{profile?.username||'Профиль'}</span></button><button className="icon-btn" title="Выйти" onClick={()=>supabase.auth.signOut()}><LogOut size={18}/></button></> : <button className="login-short" onClick={()=>document.getElementById('auth')?.scrollIntoView({behavior:'smooth'})}><LogIn size={16}/> Войти</button>}</div>
     </header>
     <main className="layout">
