@@ -173,3 +173,30 @@
   }
   .category-card,.catalog-song-card,.back-to-catalog{transition:none}
 }
+
+
+/* Editable playlist catalog */
+.playlist-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:18px;margin-top:26px}
+.playlist-card{position:relative;display:flex;flex-direction:column;min-width:0;overflow:hidden;text-align:left;padding:0;border:1px solid #42353b;border-radius:16px;background:#191618;color:#f2eaf0;transition:transform .28s ease,border-color .28s ease}
+.playlist-card:hover{transform:translateY(-3px);border-color:#e875a7}
+.playlist-card-cover{display:grid;place-items:center;width:100%;aspect-ratio:1/1;object-fit:cover;background:radial-gradient(circle at 50% 40%,#563047 0,#281c24 58%,#171416 100%);color:#ff9bc5}
+.playlist-cover-placeholder{color:#ff9bc5}
+.playlist-card-copy{display:grid;gap:7px;padding:16px 42px 18px 17px}
+.playlist-card-copy b{font-size:17px;line-height:1.25}
+.playlist-card-copy small{font-size:11px;color:#958b91}
+.playlist-card .category-arrow{bottom:18px}
+.playlist-page-heading{display:flex;align-items:center;gap:22px;margin:12px 0 18px}
+.playlist-page-heading>img{width:150px;height:150px;flex:0 0 150px;object-fit:cover;border-radius:14px;border:1px solid #453941}
+.playlist-page-heading h1{margin-top:0}
+.playlist-page-heading .catalog-intro{margin-bottom:0}
+.playlist-admin-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:18px 0 24px}
+.playlist-admin-actions .primary{margin:0}
+.playlist-cover-preview{width:150px;height:150px;object-fit:cover;border-radius:12px;border:1px solid #51404a}
+.playlist-song-picker{display:grid;gap:8px;padding:16px;border:1px solid #393236;border-radius:11px;background:#171516;max-height:360px;overflow:auto}
+.playlist-song-option{display:flex;align-items:center;gap:11px;padding:9px 10px;border-radius:8px;background:#201c1f;cursor:pointer}
+.playlist-song-option input{width:16px;height:16px;accent-color:#e875a7;flex:0 0 16px}
+.playlist-song-option span{display:grid;gap:3px;min-width:0}
+.playlist-song-option b{font-size:12px;color:#f0e8ec}
+.playlist-song-option small{font-size:10px;color:#958b91}
+@media(max-width:620px){.playlist-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.playlist-card-copy{padding:13px 34px 15px 13px}.playlist-card-copy b{font-size:14px}.playlist-page-heading{align-items:flex-start;gap:14px}.playlist-page-heading>img{width:104px;height:104px;flex-basis:104px}.playlist-page-heading h1{font-size:30px}}
+@media(max-width:390px){.playlist-grid{grid-template-columns:1fr}}
