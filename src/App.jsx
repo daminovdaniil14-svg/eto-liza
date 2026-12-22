@@ -61,7 +61,7 @@ export default function App() {
     if (!session?.user?.id) return;
     const {data,error} = await supabase.from('profiles').select('*').eq('id',session.user.id).maybeSingle();
     if (error) { setNotice('Не удалось загрузить профиль: '+error.message); return; }
-    if (data) { setProfile(data); setProfileDraft({username:data.username||'',bio:data.bio||'',website:data.website||''}); }
+    if (data) { setProfile(data); setProfileMap(old=>({...old,[data.id]:data})); setProfileDraft({username:data.username||'',bio:data.bio||'',website:data.website||''}); }
     else {
       const base=(session.user.email||'user').split('@')[0].replace(/[^a-zA-Z0-9_]/g,'').slice(0,15)||'user';
       const initial={id:session.user.id,username:base+'_'+session.user.id.slice(0,4).toLowerCase(),bio:'',website:''};
@@ -77,7 +77,7 @@ export default function App() {
     setProfileBusy(true);
     const {data,error}=await supabase.from('profiles').upsert({id:session.user.id,username,bio:profileDraft.bio.trim(),website:profileDraft.website.trim(),avatar_url:profile?.avatar_url||null,updated_at:new Date().toISOString()}).select().single();
     if (error) setNotice(error.code==='23505'?'Этот никнейм уже занят. Выбери другой.':'Не удалось сохранить профиль: '+error.message);
-    else { setProfile(data); setProfileDraft({username:data.username,bio:data.bio||'',website:data.website||''}); setProfileOpen(false); setNotice('Профиль сохранён.'); }
+    else { setProfile(data); setProfileMap(old=>({...old,[data.id]:data})); setProfileDraft({username:data.username,bio:data.bio||'',website:data.website||''}); setProfileOpen(false); setNotice('Профиль сохранён.'); }
     setProfileBusy(false);
   }
   async function uploadAvatar(file) {
@@ -236,7 +236,7 @@ export default function App() {
               <button className="primary" type="submit" disabled={commentsBusy || !commentDraft.trim()}><Send size={15}/>{commentsBusy?'Отправляем…':'Отправить'}</button>
             </form> : <p className="muted">Войди в аккаунт, чтобы оставить комментарий.</p>}
             <div className="comment-list">{comments.length ? comments.map(comment=><div className="comment-card" key={comment.id}>
-              <div className="comment-meta"><button className="comment-author" onClick={()=>openUserProfile(comment.user_id)}>{profileMap[comment.user_id]?.avatar_url?<img src={profileMap[comment.user_id].avatar_url} alt=""/>:null}{session?.user?.id===comment.user_id?'Ты':(profileMap[comment.user_id]?.username||'Участник')}</button><time>{new Date(comment.created_at).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'})}</time>
+              <div className="comment-meta"><button className="comment-author" onClick={()=>openUserProfile(comment.user_id)}>{profileMap[comment.user_id]?.avatar_url?<img src={profileMap[comment.user_id].avatar_url} alt=""/>:null}{(profileMap[comment.user_id]?.username||(session?.user?.id===comment.user_id?'Ты':'Участник'))}</button><time>{new Date(comment.created_at).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'})}</time>
                 {session?.user?.id===comment.user_id&&<button className="comment-delete" title="Удалить комментарий" onClick={()=>deleteComment(comment)}><Trash2 size={14}/></button>}
               </div><p>{comment.body}</p>
             </div>) : <p className="muted">Пока нет комментариев. Будь первым!</p>}</div>
