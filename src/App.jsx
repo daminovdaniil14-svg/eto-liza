@@ -1,7 +1,7 @@
 import React from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
-import { Search, Plus, Music2, LogIn, LogOut, Upload, Pencil, Trash2, X, Save, Headphones, KeyRound, MessageCircle, Send } from 'lucide-react';
+import { Search, Plus, Music2, LogIn, LogOut, Upload, Pencil, Trash2, X, Save, Headphones, KeyRound, MessageCircle, Send, UserRound, Camera, Globe } from 'lucide-react';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -42,6 +42,12 @@ export default function App() {
   const [commentsBusy,setCommentsBusy] = useState(false);
   const [notice,setNotice] = useState('');
   const [loading,setLoading] = useState(true);
+  const [profile,setProfile] = useState(null);
+  const [profileDraft,setProfileDraft] = useState({username:'',bio:'',website:''});
+  const [profileOpen,setProfileOpen] = useState(false);
+  const [viewedProfile,setViewedProfile] = useState(null);
+  const [profileBusy,setProfileBusy] = useState(false);
+  const [profileMap,setProfileMap] = useState({});
 
   useEffect(() => {
     if (!supabase) { setLoading(false); return; }
@@ -50,6 +56,55 @@ export default function App() {
     return () => subscription.unsubscribe();
   }, []);
   useEffect(() => { if (supabase) loadSongs(); }, []);
+  useEffect(() => { if (session?.user?.id) loadProfile(); else { setProfile(null); setProfileOpen(false); } }, [session?.user?.id]);
+  async function loadProfile() {
+    if (!session?.user?.id) return;
+    const {data,error} = await supabase.from('profiles').select('*').eq('id',session.user.id).maybeSingle();
+    if (error) { setNotice('Не удалось загрузить профиль: '+error.message); return; }
+    if (data) { setProfile(data); setProfileDraft({username:data.username||'',bio:data.bio||'',website:data.website||''}); }
+    else {
+      const base=(session.user.email||'user').split('@')[0].replace(/[^a-zA-Z0-9_]/g,'').slice(0,15)||'user';
+      const initial={id:session.user.id,username:base+'_'+session.user.id.slice(0,4).toLowerCase(),bio:'',website:''};
+      const created=await supabase.from('profiles').insert(initial).select().single();
+      if (created.error) setNotice('Не удалось создать профиль: '+created.error.message);
+      else { setProfile(created.data); setProfileDraft({username:created.data.username,bio:'',website:''}); }
+    }
+  }
+  async function saveProfile(e) {
+    e.preventDefault(); if (!session || profileBusy) return;
+    const username=profileDraft.username.trim();
+    if (username.length<2 || username.length>24) { setNotice('Никнейм должен содержать от 2 до 24 символов.'); return; }
+    setProfileBusy(true);
+    const {data,error}=await supabase.from('profiles').upsert({id:session.user.id,username,bio:profileDraft.bio.trim(),website:profileDraft.website.trim(),avatar_url:profile?.avatar_url||null,updated_at:new Date().toISOString()}).select().single();
+    if (error) setNotice(error.code==='23505'?'Этот никнейм уже занят. Выбери другой.':'Не удалось сохранить профиль: '+error.message);
+    else { setProfile(data); setProfileDraft({username:data.username,bio:data.bio||'',website:data.website||''}); setProfileOpen(false); setNotice('Профиль сохранён.'); }
+    setProfileBusy(false);
+  }
+  async function uploadAvatar(file) {
+    if (!file || !session) return;
+    if (!['image/jpeg','image/png','image/webp','image/gif'].includes(file.type)) { setNotice('Подойдут JPG, PNG, WEBP или GIF.'); return; }
+    if (file.size>5*1024*1024) { setNotice('Размер фотографии не должен превышать 5 МБ.'); return; }
+    setProfileBusy(true);
+    const ext=file.name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';
+    const path=session.user.id+'/avatar.'+ext;
+    const {error:uploadError}=await supabase.storage.from('avatars').upload(path,file,{upsert:true,contentType:file.type,cacheControl:'3600'});
+    if (uploadError) setNotice('Не удалось загрузить фото: '+uploadError.message);
+    else {
+      const {data:{publicUrl}}=supabase.storage.from('avatars').getPublicUrl(path);
+      const {data,error}=await supabase.from('profiles').upsert({id:session.user.id,username:profile?.username||profileDraft.username,bio:profile?.bio||'',website:profile?.website||'',avatar_url:publicUrl+'?v='+Date.now(),updated_at:new Date().toISOString()}).select().single();
+      if (error) setNotice('Фото загружено, но профиль не обновился: '+error.message);
+      else { setProfile(data); setNotice('Фотография профиля обновлена.'); }
+    }
+    setProfileBusy(false);
+  }
+  async function openUserProfile(userId) {
+    const cached=profileMap[userId];
+    if (cached) { setViewedProfile(cached); return; }
+    const {data,error}=await supabase.from('profiles').select('id,username,bio,website,avatar_url').eq('id',userId).maybeSingle();
+    if (error) setNotice('Не удалось открыть профиль: '+error.message);
+    else if (data) { setProfileMap(old=>({...old,[userId]:data})); setViewedProfile(data); }
+    else setViewedProfile({id:userId,username:'Участник',bio:'',website:'',avatar_url:null});
+  }
   async function loadSongs() {
     setLoading(true);
     const {data,error} = await supabase.from('songs').select('*').order('title');
@@ -87,7 +142,11 @@ export default function App() {
       supabase.from('song_comments').select('*').eq('song_id',song.id).order('created_at')
     ]);
     if (!audioError) setAudio(audioData || []);
-    if (!commentError) setComments(commentData || []);
+    if (!commentError) {
+      setComments(commentData || []);
+      const ids=[...new Set((commentData||[]).map(item=>item.user_id))];
+      if (ids.length) { const {data:people}=await supabase.from('profiles').select('id,username,avatar_url').in('id',ids); if (people) setProfileMap(old=>({...old,...Object.fromEntries(people.map(person=>[person.id,person]))})); }
+    }
     else setNotice('Не удалось загрузить комментарии: ' + commentError.message);
   }
   function startNew() { setSelected(null); setDraft(emptySong); setEditing(true); setTranspose(0); }
@@ -151,7 +210,7 @@ export default function App() {
 
   return <div className="app-shell">
     <header className="topbar"><a className="brand" href="#" onClick={()=>{setSelected(null);setEditing(false)}}><span className="brand-mark">Л</span><span>это лиза<span className="brand-dot">.</span><small>общая база песен</small></span></a>
-      <div className="top-actions">{session ? <><span className="user-email">{session.user.email}</span><button className="icon-btn" title="Выйти" onClick={()=>supabase.auth.signOut()}><LogOut size={18}/></button></> : <button className="login-short" onClick={()=>document.getElementById('auth')?.scrollIntoView({behavior:'smooth'})}><LogIn size={16}/> Войти</button>}</div>
+      <div className="top-actions">{session ? <><button className="profile-trigger" onClick={()=>{setProfileDraft({username:profile?.username||'',bio:profile?.bio||'',website:profile?.website||''});setProfileOpen(true)}}>{profile?.avatar_url?<img src={profile.avatar_url} alt=""/>:<UserRound size={17}/>}<span>{profile?.username||'Профиль'}</span></button><button className="icon-btn" title="Выйти" onClick={()=>supabase.auth.signOut()}><LogOut size={18}/></button></> : <button className="login-short" onClick={()=>document.getElementById('auth')?.scrollIntoView({behavior:'smooth'})}><LogIn size={16}/> Войти</button>}</div>
     </header>
     <main className="layout">
       <aside className="sidebar">
@@ -177,7 +236,7 @@ export default function App() {
               <button className="primary" type="submit" disabled={commentsBusy || !commentDraft.trim()}><Send size={15}/>{commentsBusy?'Отправляем…':'Отправить'}</button>
             </form> : <p className="muted">Войди в аккаунт, чтобы оставить комментарий.</p>}
             <div className="comment-list">{comments.length ? comments.map(comment=><div className="comment-card" key={comment.id}>
-              <div className="comment-meta"><span>{session?.user?.id===comment.user_id?'Ты':'Участник'}</span><time>{new Date(comment.created_at).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'})}</time>
+              <div className="comment-meta"><button className="comment-author" onClick={()=>openUserProfile(comment.user_id)}>{profileMap[comment.user_id]?.avatar_url?<img src={profileMap[comment.user_id].avatar_url} alt=""/>:null}{session?.user?.id===comment.user_id?'Ты':(profileMap[comment.user_id]?.username||'Участник')}</button><time>{new Date(comment.created_at).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'})}</time>
                 {session?.user?.id===comment.user_id&&<button className="comment-delete" title="Удалить комментарий" onClick={()=>deleteComment(comment)}><Trash2 size={14}/></button>}
               </div><p>{comment.body}</p>
             </div>) : <p className="muted">Пока нет комментариев. Будь первым!</p>}</div>
@@ -186,6 +245,7 @@ export default function App() {
         </article> : <div className="welcome"><div className="welcome-art"><Music2 size={36}/></div><div className="eyebrow">МУЗЫКА СОБИРАЕТ НАС</div><h1>Все песни —<br/><em>в одном месте.</em></h1><p>Общая библиотека текстов, аккордов и аудиозаписей. Выбери песню слева или добавь свою.</p><button className="primary" onClick={startNew} disabled={!session}><Plus size={17}/> Добавить первую песню</button><div className="welcome-foot">ТЕКСТЫ · АККОРДЫ · ЗАПИСИ</div></div>}
       </section>
     </main>
+    {(profileOpen || viewedProfile) && <div className="profile-overlay" onClick={()=>{setProfileOpen(false);setViewedProfile(null)}}><section className="profile-modal" onClick={e=>e.stopPropagation()}><button className="profile-close" onClick={()=>{setProfileOpen(false);setViewedProfile(null)}}><X size={18}/></button>{profileOpen ? <><div className="eyebrow">АККАУНТ</div><h1>Мой профиль</h1><div className="profile-avatar-wrap">{profile?.avatar_url?<img className="profile-avatar" src={profile.avatar_url} alt="Аватар"/>:<div className="profile-avatar placeholder"><UserRound size={34}/></div>}<label className="avatar-upload"><Camera size={15}/> Изменить фото<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={profileBusy} onChange={e=>uploadAvatar(e.target.files?.[0])}/></label></div><form className="profile-form" onSubmit={saveProfile}><label>Никнейм<input value={profileDraft.username} onChange={e=>setProfileDraft({...profileDraft,username:e.target.value})} minLength="2" maxLength="24" required placeholder="Твой никнейм"/></label><label>О себе<textarea value={profileDraft.bio} onChange={e=>setProfileDraft({...profileDraft,bio:e.target.value})} maxLength="500" rows="4" placeholder="Расскажи немного о себе…"/></label><label>Ссылка / сайт<input value={profileDraft.website} onChange={e=>setProfileDraft({...profileDraft,website:e.target.value})} maxLength="200" placeholder="https://…"/></label><p className="profile-private-note">Почта используется только для входа и не отображается другим пользователям.</p><button className="primary full" disabled={profileBusy}>{profileBusy?'Сохраняем…':'Сохранить профиль'}</button></form></> : viewedProfile && <><div className="eyebrow">ПРОФИЛЬ УЧАСТНИКА</div><div className="public-profile-head">{viewedProfile.avatar_url?<img className="profile-avatar" src={viewedProfile.avatar_url} alt="Аватар"/>:<div className="profile-avatar placeholder"><UserRound size={34}/></div>}<h1>{viewedProfile.username}</h1></div><p className="public-bio">{viewedProfile.bio||'Пользователь пока ничего не рассказал о себе.'}</p>{viewedProfile.website&&<a className="profile-website" href={viewedProfile.website} target="_blank" rel="noreferrer"><Globe size={15}/> {viewedProfile.website}</a>}</>}</section></div>}
     <footer>ЭТО ЛИЗА <span>·</span> ОБЩАЯ МУЗЫКАЛЬНАЯ БИБЛИОТЕКА</footer>
   </div>;
 }
