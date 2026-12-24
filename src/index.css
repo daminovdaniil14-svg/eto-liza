@@ -219,3 +219,85 @@
 .bpm-pill{border-color:rgba(232,117,167,.35)}
 
 .library-nav{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid #493541;border-radius:10px;background:#241b22;color:#e9dce3;font:700 12px Manrope,system-ui,sans-serif;cursor:pointer;transition:background .2s,border-color .2s,color .2s}.library-nav:hover,.library-nav.active{background:#ff8fbd;border-color:#ff8fbd;color:#24131c}.library-nav span{font:10px 'DM Mono',monospace;opacity:.75}.all-songs-page>h1{margin:12px 0 6px}.library-search{max-width:430px;margin:24px 0 8px}
+
+
+/* Mobile-first refinements */
+@media(max-width:800px){
+  .layout{width:100%;grid-template-columns:minmax(0,1fr)}
+  .sidebar{width:100%;padding:14px 18px;border-bottom:1px solid #292725}
+  .content{width:100%;padding:30px 20px;min-width:0}
+  .topbar{padding:8px 18px;min-height:68px;height:auto;gap:8px;flex-wrap:wrap}
+  .top-actions{gap:9px;flex-wrap:wrap;justify-content:flex-end}
+  .song-title-line{flex-wrap:wrap}
+  .song-tools{flex-shrink:0}
+  .controls{align-items:flex-start}
+  .catalog-song-grid{grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:16px}
+}
+@media(max-width:520px){
+  .topbar{padding:7px 12px;row-gap:5px}
+  .brand{gap:8px;font-size:17px}
+  .brand-mark{width:48px;height:48px;flex-basis:48px}
+  .brand small{font-size:8px;letter-spacing:1.2px}
+  .top-actions{gap:6px}
+  .library-nav{padding:8px 9px;gap:5px;font-size:11px}
+  .library-nav span{display:none}
+  .profile-trigger{gap:5px;padding:4px 8px 4px 4px;font-size:11px}
+  .profile-trigger img{width:25px;height:25px}
+  .profile-trigger span{max-width:70px}
+  .icon-btn{padding:8px}
+  .login-short{padding:8px 10px;font-size:11px}
+  .sidebar{padding:12px 15px}
+  .content{padding:25px 16px}
+  .welcome{margin:22px auto 0}
+  .welcome-art{margin-bottom:24px}
+  .welcome-foot{margin-top:38px}
+  .welcome h1,.editor h1,.song-view h1{font-size:clamp(31px,9vw,43px);letter-spacing:-1.6px;overflow-wrap:anywhere}
+  .song-title-line{display:block}
+  .song-title-line .song-tools{margin:12px 0 16px}
+  .artist{margin-bottom:19px}
+  .controls{display:grid;grid-template-columns:1fr;gap:13px;padding:13px 0}
+  .transpose{flex-wrap:wrap;gap:8px}
+  .autoscroll-row{gap:9px}
+  .lyrics{padding:20px 0 30px;line-height:1.9;overflow-wrap:anywhere}
+  .chord{font-size:11px;padding:2px 4px;margin:0 1px}
+  .audio-head{align-items:flex-start;flex-direction:column}
+  .audio-row{gap:8px;min-width:0}
+  .audio-row span{overflow-wrap:anywhere}
+  .form-actions{flex-wrap:wrap}
+  .form-actions>*{flex:1 1 130px}
+  .song-form{gap:14px}
+  .catalog-home h1,.catalog-page h1{font-size:clamp(30px,8vw,42px);overflow-wrap:anywhere}
+  .catalog-intro{font-size:13px;line-height:1.7}
+  .catalog-song-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+  .catalog-song-card{min-width:0}
+  .catalog-song-title{font-size:12px}
+  .catalog-song-artist{font-size:10px}
+  .playlist-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+  .playlist-card-copy{padding:11px 12px 14px}
+  .playlist-card-copy b{font-size:13px;overflow-wrap:anywhere}
+  .playlist-card .category-arrow{display:none}
+  .playlist-page-heading{align-items:flex-start;gap:12px}
+  .playlist-page-heading>img{width:88px;height:88px;flex:0 0 88px}
+  .playlist-admin-actions{gap:7px}
+  .playlist-admin-actions>*{font-size:11px;padding:9px 10px}
+  .key-suggestion-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .comments-section h2{font-size:16px}
+  .comment-card{padding:11px}
+  .comment-meta{flex-wrap:wrap;gap:7px}
+  .profile-overlay{padding:10px;align-items:end}
+  .profile-modal{width:100%;max-height:92dvh;border-radius:17px 17px 10px 10px;padding:24px 17px}
+  .profile-form{gap:12px}
+  .public-profile-head{align-items:flex-start;flex-wrap:wrap}
+  .notice{font-size:11px;padding:10px}
+}
+@media(max-width:360px){
+  .brand{font-size:15px}
+  .brand-mark{width:42px;height:42px;flex-basis:42px}
+  .topbar{padding-inline:9px}
+  .top-actions{gap:4px}
+  .library-nav{padding:7px}
+  .profile-trigger span{max-width:54px}
+  .content{padding-inline:13px}
+  .playlist-grid{grid-template-columns:1fr}
+  .key-suggestion-list{grid-template-columns:1fr}
+}
