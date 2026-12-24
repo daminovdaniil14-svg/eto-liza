@@ -217,3 +217,5 @@
 .bpm-field input{width:100%;box-sizing:border-box}
 .bpm-field .small{line-height:1.45}
 .bpm-pill{border-color:rgba(232,117,167,.35)}
+
+.library-nav{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid #493541;border-radius:10px;background:#241b22;color:#e9dce3;font:700 12px Manrope,system-ui,sans-serif;cursor:pointer;transition:background .2s,border-color .2s,color .2s}.library-nav:hover,.library-nav.active{background:#ff8fbd;border-color:#ff8fbd;color:#24131c}.library-nav span{font:10px 'DM Mono',monospace;opacity:.75}.all-songs-page>h1{margin:12px 0 6px}.library-search{max-width:430px;margin:24px 0 8px}
