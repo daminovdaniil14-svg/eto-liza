@@ -10,6 +10,7 @@ const OWNER_USER_ID = 'adda4e56-9431-4f5a-8c17-e104f7e375c2';
 const KEYS = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
 const SHARP_NOTES = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
 const FLAT_NOTES = ['C','D♭','D','E♭','E','F','G♭','G','A♭','A','B♭','B'];
+const COMMON_NOTES = ['C','D♭','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const NOTE_PITCH = {'C':0,'B#':0,'C#':1,'Db':1,'D♭':1,'D':2,'D#':3,'Eb':3,'E♭':3,'E':4,'Fb':4,'F♭':4,'E#':5,'F':5,'F#':6,'Gb':6,'G♭':6,'G':7,'G#':8,'Ab':8,'A♭':8,'A':9,'A#':10,'Bb':10,'B♭':10,'B':11,'Cb':11,'C♭':11};
 const NOTES = Object.fromEntries(Object.entries(NOTE_PITCH).map(([note,pitch]) => [note, SHARP_NOTES[pitch]]));
 const KEY_OPTIONS_MAJOR = ['C','G','D','A','E','B','F♯','C♯','F','B♭','E♭','A♭','D♭','G♭','C♭'];
@@ -18,12 +19,14 @@ function notePitch(note) {
   const normalized = String(note || '').replace('♯','#').replace('♭','b');
   return NOTE_PITCH[normalized] ?? -1;
 }
-function spellNote(pitch, preferFlats = false) {
-  return (preferFlats ? FLAT_NOTES : SHARP_NOTES)[((pitch % 12) + 12) % 12];
+function spellNote(pitch, preferFlats = false, preferSharps = false) {
+  const notes = preferFlats ? FLAT_NOTES : preferSharps ? SHARP_NOTES : COMMON_NOTES;
+  return notes[((pitch % 12) + 12) % 12];
 }
 function transposeNote(note, steps, preferFlats = false) {
   const pitch = notePitch(note);
-  return pitch < 0 ? note : spellNote(pitch + steps, preferFlats);
+  const preferSharps = /[#♯]/.test(note);
+  return pitch < 0 ? note : spellNote(pitch + steps, preferFlats, preferSharps);
 }
 function transposeChord(chord, steps, preferFlats = false) {
   const parts = String(chord).split('/');
@@ -81,9 +84,10 @@ function transposeKey(key, steps) {
   const isMinor = /m$/i.test(key || '');
   const root = (key || 'C').replace(/m$/i, '');
   const preferFlats = /[b♭]/.test(root);
+  const preferSharps = /[#♯]/.test(root);
   const pitch = notePitch(root);
   if (pitch < 0) return key || 'C';
-  return spellNote(pitch + steps, preferFlats) + (isMinor ? 'm' : '');
+  return spellNote(pitch + steps, preferFlats, preferSharps) + (isMinor ? 'm' : '');
 }
 const emptySong = { title:'', artist:'', category:'cover', original_key:'C', bpm:null, lyrics:'', notes:'', youtube_url:'', yandex_music_url:'', spotify_url:'', cover_url:'' };
 function getYouTubeEmbedUrl(value) {
