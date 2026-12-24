@@ -34,7 +34,7 @@ function transposeText(text, steps, originalKey = 'C') {
   if (!steps) return text;
   const targetKey = transposeKey(originalKey, steps);
   const preferFlats = /[b♭]/.test(targetKey);
-  const chordPattern = /\[([A-G](?:#|b|♯|♭)?(?:maj|min|m|dim|aug|sus|add|\+|°)?(?:\d+)?(?:\([^\]]+\))?(?:\/[A-G](?:#|b|♯|♭)?)?)\]/gi;
+  const chordPattern = /\[([A-G](?:#|b|♯|♭)?(?:(?:maj|min|m|M|dim|aug|sus|add|ø|°|\+)?\d*(?:sus[24]?|add\d+|b5|#5|b9|#9|b13|#11|no\d+|\([^\]]+\))*)(?:\/[A-G](?:#|b|♯|♭)?)?)\]/gi;
   return text.replace(chordPattern, (_, chord) => '[' + transposeChord(chord, steps, preferFlats) + ']');
 }
 function formatKey(key) {
