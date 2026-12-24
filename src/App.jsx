@@ -11,6 +11,7 @@ const KEYS = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
 const SHARP_NOTES = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
 const FLAT_NOTES = ['C','D♭','D','E♭','E','F','G♭','G','A♭','A','B♭','B'];
 const NOTE_PITCH = {'C':0,'B#':0,'C#':1,'Db':1,'D♭':1,'D':2,'D#':3,'Eb':3,'E♭':3,'E':4,'Fb':4,'F♭':4,'E#':5,'F':5,'F#':6,'Gb':6,'G♭':6,'G':7,'G#':8,'Ab':8,'A♭':8,'A':9,'A#':10,'Bb':10,'B♭':10,'B':11,'Cb':11,'C♭':11};
+const NOTES = Object.fromEntries(Object.entries(NOTE_PITCH).map(([note,pitch]) => [note, SHARP_NOTES[pitch]]));
 const KEY_OPTIONS_MAJOR = ['C','G','D','A','E','B','F♯','C♯','F','B♭','E♭','A♭','D♭','G♭','C♭'];
 const KEY_OPTIONS_MINOR = ['Am','Em','Bm','F♯m','C♯m','G♯m','D♯m','A♯m','Dm','Gm','Cm','Fm','B♭m','E♭m','A♭m'];
 function notePitch(note) {
